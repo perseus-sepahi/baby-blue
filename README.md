@@ -36,7 +36,8 @@ is [Qwen4-35B-A3B-Uncensored](https://huggingface.co/OpenUncensored/Qwen4-35B-A3
 ## Install
 
 Download `Lagoon-<version>.dmg` from [Releases](../../releases), open it and drag Lagoon into
-Applications. It is signed and notarized by Apple. On first launch it offers to download the
+Applications. It is signed and notarized by Apple, and from 0.8.4 on it updates itself (Lagoon ›
+Check for Updates…), taking only updates signed with Lagoon's own key. On first launch it offers to download the
 default model, a web search key (optional, your own Tavily, Exa, Firecrawl, Parallel or TinyFish
 key) and a folder to work in.
 
@@ -55,8 +56,8 @@ python3 dev/tools/package_app.py app --version 0.1.0 --macos-min 26.4   # dist/L
 ```
 
 Packaging copies Inco's prebuilt Splash runtime (1.7.8, checked against its SHA-256) and OpenCode
-2.5.0 (checked the same way) into the app. `dev/tools/notarize_lagoon.sh` notarizes a
-Developer ID–signed build. Splash's own documentation is in [SPLASH-README.md](SPLASH-README.md)
+2.5.0 (checked the same way) into the app. `dev/tools/release_lagoon.sh VERSION` builds, signs, notarizes and
+publishes a release with its signed update feed. Splash's own documentation is in [SPLASH-README.md](SPLASH-README.md)
 and [docs/](docs/).
 
 ## Credits and license

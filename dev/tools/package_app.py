@@ -35,16 +35,21 @@ FORK_REPOSITORY = "perseus-sepahi/lagoon"
 # Where the app is released: each release carries the app's disk image and the
 # appcast that offers it (docs/package.md, Updates).
 RELEASES = f"https://github.com/{FORK_REPOSITORY}/releases"
-# The appcast the app checks for updates, the latest release's. Every app
-# shipped keeps this URL, so it never changes.
-APPCAST_URL = f"{RELEASES}/latest/download/appcast.xml"
+# The appcast the app checks for updates (Lagoon): appcast.xml on the fork's
+# `updates` branch, which each release replaces (dev/tools/release_lagoon.sh),
+# not the latest release's, which GitHub's latest link leaves out while
+# releases are pre-releases. Every app shipped keeps this URL, so it never
+# changes.
+APPCAST_URL = f"https://raw.githubusercontent.com/{FORK_REPOSITORY}/updates/appcast.xml"
 # The release key's public half, as Sparkle's generate_keys prints it
 # (docs/package.md, Updates): the app takes an update whose disk image the
 # private half signed or, to replace a lost key, one signed with the app's
 # Developer ID. Without it, the app checks for no update.
-# Empty until the fork makes its own key: the app then checks for no update,
-# so neither Inco's releases nor anyone else's can replace it.
-SPARKLE_PUBLIC_KEY = ""
+# The fork's own release key's public half (generate_keys --account
+# lagoon-updates, 2026-12-09); its private half is in the release maker's
+# Keychain. The app takes an update only if that half signed it, so neither
+# Inco's releases nor anyone else's can replace it.
+SPARKLE_PUBLIC_KEY = "sG86Tb/YKzLeWnSMVsewYGQgXF3yEyh7kgAygLiJqOs="
 # The Splash runtime the app bundles: Inco's release archive of it, which is
 # downloaded once into dist/cache and checked against its SHA-256, or an
 # already extracted copy of the same release given with --runtime.

@@ -14,9 +14,8 @@ from unittest import mock
 from dev.tools import package, package_app
 
 THIN_ARM64 = bytes.fromhex("cffaedfe0c000001")
-# The release key's public half, SPARKLE_PUBLIC_KEY: none until the Lagoon
-# fork makes its own, so that the app checks for no update meanwhile.
-RELEASE_KEY = ""
+# The release key's public half, SPARKLE_PUBLIC_KEY: the Lagoon fork's own.
+RELEASE_KEY = "sG86Tb/YKzLeWnSMVsewYGQgXF3yEyh7kgAygLiJqOs="
 SPARKLE = "APP/Contents/Frameworks/Sparkle.framework"
 
 
@@ -98,8 +97,8 @@ class PackageAppTests(unittest.TestCase):
                 "NSHighResolutionCapable": True,
                 "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
                 "NSHumanReadableCopyright": "Copyright © Inco AI. Lagoon changes © 2026 its contributors.",
-                "SUFeedURL": "https://github.com/perseus-sepahi/lagoon/releases/latest/"
-                "download/appcast.xml",
+                "SUFeedURL": "https://raw.githubusercontent.com/perseus-sepahi/lagoon/"
+                "updates/appcast.xml",
             },
         )
 

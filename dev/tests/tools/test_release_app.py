@@ -49,10 +49,7 @@ def identities(*listed):
 
 # Lagoon fork: Inco's release pipeline (notarized DMG, appcast, cask) is set up
 # for the fork, with its own Sparkle key and final name, at milestone M8.
-@unittest.skipUnless(
-    package_app.SPARKLE_PUBLIC_KEY,
-    "the fork's release pipeline is set up with its own release key at M8",
-)
+@unittest.skip("the fork releases with dev/tools/release_lagoon.sh, not Inco's pipeline")
 class ReleaseAppTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
