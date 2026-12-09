@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): the app's name and its own folders come from Brand.
 import AppKit
 import SwiftUI
 
@@ -8,7 +9,7 @@ struct SplashApp: App {
     var body: some Scene {
         let state = delegate.state
         let updates = delegate.updates
-        Window("Splash", id: "main") {
+        Window(Brand.name, id: "main") {
             MainView()
                 .environment(state)
         }
@@ -19,10 +20,20 @@ struct SplashApp: App {
             MenuBarPanel()
                 .environment(state)
         } label: {
-            Image(nsImage: SplashMark.menuBarImage(serving: state.server.answers))
-                .accessibilityLabel("Splash")
+            Image(nsImage: LagoonMark.menuBarImage(serving: state.server.answers))
+                .accessibilityLabel(Brand.name)
         }
         .menuBarExtraStyle(.window)
+
+        Settings {
+            AgentSettings()
+                .environment(state)
+        }
+
+        Window("Acknowledgements", id: "acknowledgements") {
+            AcknowledgementsView()
+        }
+        .defaultSize(width: 640, height: 560)
     }
 }
 
@@ -36,6 +47,7 @@ struct SplashCommands: Commands {
     var body: some Commands {
         let shows = state.windowShows
         CommandGroup(after: .appInfo) {
+            Button("Acknowledgements") { openWindow(id: "acknowledgements") }
             Button("Check for Updates…") { updates.check() }
                 .disabled(!updates.canCheck)
         }
@@ -84,6 +96,18 @@ struct SplashCommands: Commands {
             Button("Chat") { inWindow { state.section = .chat } }
                 .keyboardShortcut("2")
                 .disabled(!state.available)
+            // Lagoon: the Chat's words larger and smaller; the keys are taken first by
+            // `watchZoomKeys`, which takes ⌘= as ⌘+.
+            Divider()
+            Button("Zoom In") { state.zoomIn() }
+                .keyboardShortcut("+")
+                .disabled(state.zoom >= Zoom.steps.last!)
+            Button("Zoom Out") { state.zoomOut() }
+                .keyboardShortcut("-")
+                .disabled(state.zoom <= Zoom.steps.first!)
+            Button("Actual Size") { state.actualSize() }
+                .keyboardShortcut("0")
+                .disabled(state.zoom == 1)
         }
         CommandGroup(replacing: .help) {
             Button("Show Server Log") { Self.open(state.server.log) }
@@ -116,16 +140,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let updates = Updates()
     /// The question a quit of the user's asks.
     private let question = QuitQuestion()
+    /// The zoom keys' watch (Lagoon).
+    private var zoomKeys: Any?
 
     override convenience init() {
         guard let runtime = Runtime.locate() else {
             let alert = NSAlert()
-            alert.messageText = "Splash is damaged"
-            alert.informativeText = "Its runtime is missing. Download Splash again."
+            alert.messageText = "\(Brand.name) is damaged"
+            alert.informativeText = "Its runtime is missing. Download \(Brand.name) again."
             alert.runModal()
             exit(1)
         }
-        self.init(state: AppState(runtime: runtime, folders: .user, keychain: .app, defaults: .standard, shell: { .login }))
+        let state = AppState(runtime: runtime, folders: .user, keychain: .app, defaults: .standard, shell: { .login })
+        state.offersWelcome = true
+        self.init(state: state)
     }
 
     init(state: AppState) {
@@ -164,6 +192,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         Self.catchTerminate()
+        zoomKeys = state.watchZoomKeys()
+        AppAppearance.kept(state.defaults).apply()
         termination = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
         termination?.setEventHandler { [weak self] in
             self?.quitsAtOnce = true
@@ -249,7 +279,7 @@ private final class QuitQuestion: NSObject {
             return
         }
         let alert = NSAlert()
-        alert.messageText = "Quit Splash?"
+        alert.messageText = "Quit \(Brand.name)?"
         alert.informativeText = message
         // Return chooses the first, Escape Cancel, as AppKit gives an alert's buttons.
         for (title, action) in [("Quit", #selector(quitChosen)), ("Cancel", #selector(cancelChosen))] {

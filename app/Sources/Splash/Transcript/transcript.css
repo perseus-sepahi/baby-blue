@@ -80,3 +80,68 @@ main {
 
 #latest:hover { background-image: linear-gradient(var(--hover), var(--hover)); }
 #latest:active { background-image: linear-gradient(var(--quaternary), var(--quaternary)); }
+
+/* MARK: Lagoon: the agent's tools and questions */
+
+.tools { display: flex; flex-direction: column; gap: 4px; }
+
+.tool {
+  border-radius: 8px;
+  background: var(--fill);
+  font-size: 12px;
+}
+
+.tool summary {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  padding: 5px 10px;
+  cursor: default;
+  list-style: none;
+  color: var(--secondary);
+}
+
+.tool summary::-webkit-details-marker { display: none; }
+.tool summary::before { content: '›'; transition: rotate var(--quick); display: inline-block; }
+.tool[open] summary::before { rotate: 90deg; }
+.tool-verb { font-weight: 600; color: var(--label); white-space: nowrap; }
+.tool-subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.tool-state { white-space: nowrap; }
+.tool.failed .tool-state { color: rgb(215 0 21); }
+.tool.running .tool-verb { color: var(--splash); }
+
+.tool pre, .permission-patch {
+  margin: 0;
+  padding: 6px 10px 10px;
+  max-height: 240px;
+  overflow: auto;
+  font: 11px ui-monospace, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--secondary);
+}
+
+.permission {
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: var(--bubble);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--splash) 40%, transparent);
+}
+
+.permission-title { margin: 0 0 4px; font-weight: 600; }
+.permission-detail { margin: 0 0 8px; color: var(--secondary); word-break: break-all; font-size: 12px; }
+.permission-patch { padding: 6px 0 10px; }
+.permission-buttons { display: flex; gap: 8px; }
+
+.permission-buttons button {
+  padding: 4px 12px;
+  border-radius: 6px;
+  border: 0;
+  font: inherit;
+  font-size: 12px;
+  background: var(--fill);
+  color: var(--label);
+}
+
+.permission-buttons button.once { background: var(--splash); color: white; }
+.permission-buttons button:disabled { opacity: .5; }

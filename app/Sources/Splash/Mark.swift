@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): the status mark is LagoonMark, in Lagoon's turquoise.
 import AppKit
 import SwiftUI
 
@@ -79,8 +80,8 @@ extension ShapeStyle where Self == Color {
     static var splash: Color {
         Color(nsColor: NSColor(name: nil) { appearance in
             appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-                ? NSColor(displayP3Red: 0.345, green: 0.902, blue: 0.878, alpha: 1)
-                : NSColor(displayP3Red: 0.055, green: 0.604, blue: 0.588, alpha: 1)
+                ? NSColor(displayP3Red: 0.400, green: 0.902, blue: 0.851, alpha: 1)
+                : NSColor(displayP3Red: 0.016, green: 0.537, blue: 0.592, alpha: 1)
         })
     }
 }
@@ -115,15 +116,15 @@ struct StatusMark: View {
             if shown == .failed {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .symbolRenderingMode(.multicolor)
-                    .font(.system(size: size - 1))
+                    .font(.system(size: Zoom.scaled(size - 1)))
             } else {
                 TimelineView(.animation(minimumInterval: 1.0 / 30, paused: shown != .loading || Motion.reduced)) { context in
                     let spread = spread(at: context.date)
                     ZStack {
-                        SplashMark(spread: spread)
+                        LagoonMark(spread: spread)
                             .fill(shown == .off ? HierarchicalShapeStyle.tertiary : .secondary)
                             .opacity(shown == .on || shown == .asleep ? 0 : 1)
-                        SplashMark(spread: spread)
+                        LagoonMark(spread: spread)
                             .fill(.splash)
                             .opacity(shown == .on ? 1 : shown == .asleep ? 0.4 : 0)
                     }

@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): the list shows the open project's chats, under its switcher.
 import SwiftUI
 
 /// The width of the composer: the transcript's column (`main`'s max-width in page.css), so
@@ -20,10 +21,12 @@ struct ChatScreen: View {
     /// Where the toolbar puts the open chat's title in the window, and how wide the window is (`ChatTitle`), kept
     /// while a new chat has none, so that the next title starts in its place.
     @State private var titlePlace: TitlePlace?
+    /// The project being made or edited (Lagoon).
+    @State private var projectEditing: ProjectEditing?
 
     var body: some View {
         WithSidebar {
-            ChatList(picked: $picked, deletion: $deletion, actions: actions)
+            ChatList(picked: $picked, deletion: $deletion, projectEditing: $projectEditing, actions: actions)
         } content: {
             ConversationView()
         }
@@ -47,6 +50,10 @@ struct ChatScreen: View {
             Button("Rename") { state.chats.rename(conversation.id, to: name) }
                 .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             Button("Cancel", role: .cancel) {}
+        }
+        .sheet(item: $projectEditing) { editing in
+            ProjectEditor(editing: editing)
+                .environment(state)
         }
         .confirmationDialog(deletion?.title ?? "", isPresented: Binding(
             get: { deletion != nil }, set: { if !$0 { deletion = nil } }
@@ -125,10 +132,10 @@ private struct ChatTitle<Actions: View>: View {
         Menu(content: actions) {
             HStack(spacing: 5) {
                 Text(conversation.title.isEmpty ? "New Chat" : conversation.title)
-                    .font(.body.weight(.medium))
+                    .font(Zoom.body.weight(.medium))
                     .lineLimit(1)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: Zoom.scaled(9), weight: .semibold))
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 8)
@@ -306,6 +313,7 @@ private struct ChatList<Actions: View>: View {
     @Environment(AppState.self) private var state
     @Binding var picked: Set<UUID>?
     @Binding var deletion: ChatDeletion?
+    @Binding var projectEditing: ProjectEditing?
     @ViewBuilder let actions: (Conversation) -> Actions
     @State private var query = ""
     /// When the day groups were made; a new day makes them again, the app open past midnight.
@@ -313,8 +321,13 @@ private struct ChatList<Actions: View>: View {
 
     var body: some View {
         let chats = state.chats
-        let shown = chats.matching(query)
+        // The open project's chats alone (Lagoon).
+        let project = state.projects.open
+        let shown = chats.matching(query).filter { ($0.project ?? Project.generalID) == project }
         VStack(spacing: 0) {
+            ProjectSwitcher(editing: $projectEditing)
+                .padding(.horizontal, 10)
+                .padding(.top, 10)
             // A new chat, at the top of the chats it joins, its icon in line with the search's.
             Button {
                 state.newChat()
@@ -327,7 +340,7 @@ private struct ChatList<Actions: View>: View {
             .buttonStyle(HoverStyle(padding: EdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8)))
             .help("New Chat (⌘N)")
             .padding(.horizontal, 10)
-            .padding(.top, 10)
+            .padding(.top, 4)
             .padding(.bottom, 4)
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -385,9 +398,9 @@ private struct ChatList<Actions: View>: View {
     private var empty: some View {
         VStack(spacing: 4) {
             Text(query.isEmpty ? "No Chats Yet" : "No Results for “\(query)”")
-                .font(.callout.weight(.medium))
+                .font(Zoom.callout.weight(.medium))
             Text(query.isEmpty ? "Chats show here once they have a message." : "Check the spelling or try a new search.")
-                .font(.caption)
+                .font(Zoom.caption)
         }
         .foregroundStyle(.secondary)
         .multilineTextAlignment(.center)
@@ -414,7 +427,7 @@ private struct ChatList<Actions: View>: View {
             LazyVStack(alignment: .leading, spacing: 2) {
                 ForEach(sections) { section in
                     Text(section.group.title)
-                        .font(.caption.weight(.medium))
+                        .font(Zoom.caption.weight(.medium))
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 8)
                         .padding(.top, section.id == sections.first?.id ? 6 : 14)
@@ -499,6 +512,8 @@ private struct ConversationView: View {
 
     var body: some View {
         let shown = state.chats.current.flatMap { $0.messages.isEmpty ? nil : $0 }
+        // A code conversation has its changes beside it (Lagoon).
+        HStack(spacing: 0) {
         ChatColumn(newChat: shown == nil) {
             // What the composer leaves goes at once, and what it makes room for fades in once it
             // has moved (`Motion.comingAndGoing`): the transcript faded out under the composer
@@ -515,7 +530,7 @@ private struct ConversationView: View {
                 VStack(spacing: 0) {
                     StatusMark(look: state.serverStatus.look, since: state.server.since, size: 44)
                     Text(state.serverStatus.note ?? "")
-                        .font(.callout)
+                        .font(Zoom.callout)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .padding(.horizontal, 32)
@@ -531,6 +546,12 @@ private struct ConversationView: View {
         .animation(Motion.settle, value: shown == nil)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.background)
+            if let conversation = shown, conversation.mode?.isCode == true {
+                Divider()
+                ChangesPanel(conversation: conversation)
+                    .frame(width: Zoom.width(320))
+            }
+        }
     }
 
     /// The composer, standing on its foot, the line under it, which the column places: from there

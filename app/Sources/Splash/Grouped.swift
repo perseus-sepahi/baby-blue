@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): text sizes follow the zoom (Zoom).
 import SwiftUI
 
 /// The measures of a page of grouped cards, as a grouped form keeps them.
@@ -79,7 +80,7 @@ struct GroupedSection<Content: View, Header: View, Footer: View>: View {
                             }
                             if !footers.isEmpty {
                                 VStack(alignment: .leading, spacing: 0) { ForEach(footers) { $0 } }
-                                    .font(.subheadline)
+                                    .font(Zoom.subheadline)
                                     .foregroundStyle(.secondary)
                                     .padding(.horizontal, Grouped.inset)
                                     .padding(.vertical, Grouped.inset)

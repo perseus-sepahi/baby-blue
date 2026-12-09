@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): the app's name and its own folders come from Brand.
 import AppKit
 import SwiftTerm
 import SwiftUI
@@ -135,7 +136,7 @@ final class TerminalSession: Identifiable {
         var environment = environment
         environment["TERM"] = "xterm-256color"
         environment["COLORTERM"] = "truecolor"
-        environment["TERM_PROGRAM"] = "Splash"
+        environment["TERM_PROGRAM"] = Brand.name
         if environment["LANG"] == nil { environment["LANG"] = "en_US.UTF-8" }
         view.startProcess(executable: shell.path, args: shell.arguments, environment: environment.map { "\($0.key)=\($0.value)" },
                           execName: shell.name, currentDirectory: folder.path)
@@ -438,14 +439,14 @@ private struct TerminalTabs: View {
                             }
                             .buttonStyle(.plain)
                             Button { drawer.askToClose(session.id) } label: {
-                                Image(systemName: "xmark").font(.system(size: 9, weight: .semibold))
+                                Image(systemName: "xmark").font(.system(size: Zoom.scaled(9), weight: .semibold))
                             }
                             .buttonStyle(.plain)
                             .foregroundStyle(.secondary)
                             .help("Close Terminal")
                             .accessibilityLabel("Close Terminal")
                         }
-                        .font(.callout)
+                        .font(Zoom.callout)
                         .padding(.horizontal, 10)
                         .frame(height: 26)
                         .background(picked ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: .capsule)

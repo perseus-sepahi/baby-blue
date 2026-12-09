@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): messages carry tools and permission.
 import AppKit
 import Foundation
 import SwiftUI
@@ -31,7 +32,7 @@ struct TranscriptTests {
         let messages = try #require(json["messages"] as? [[String: Any]])
         #expect(messages.map { $0["role"] as? String } == ["user", "assistant", "user", "assistant"])
         // Every key there, null for none.
-        #expect(messages.allSatisfy { Set($0.keys) == ["id", "role", "text", "reasoning", "images", "documents", "error", "line", "live", "details"] })
+        #expect(messages.allSatisfy { Set($0.keys) == ["id", "role", "text", "reasoning", "images", "documents", "error", "line", "live", "details", "tools", "permission"] })
         // Images as the addresses the page loads them from, which the app serves; PDFs as their
         // chips say them.
         #expect(messages[0]["images"] as? [String] == ["chat-image://\(conversation.messages[0].id.uuidString)/0"])
@@ -180,7 +181,7 @@ struct TranscriptTests {
         let window = NSWindow(contentViewController: NSHostingController(rootView: ChatScreen().environment(state)))
         window.setContentSize(CGSize(width: 900, height: 600))
         window.setFrameOrigin(NSPoint(x: -30000, y: -30000))
-        window.orderFrontRegardless()
+        window.orderFrontUnseen()
         defer { window.orderOut(nil) }
         try await waitFor(state.transcript.page.loaded)
         let webView = try #require(state.transcript.page.webView)
@@ -210,7 +211,7 @@ struct TranscriptTests {
         webView.frame = window.contentView?.bounds ?? .zero
         // Drawn as on screen, as WebKit holds back the animation frames of a page it can't see.
         Snapshot.drawsOffScreen(webView)
-        window.orderFrontRegardless()
+        window.orderFrontUnseen()
         defer { window.orderOut(nil) }
         try await waitFor(transcript.page.loaded)
         let paragraph = String(repeating: "A sentence that goes on for a while. ", count: 12)
@@ -743,7 +744,7 @@ struct TranscriptTests {
         let window = NSWindow(contentViewController: NSHostingController(rootView: Sections().environment(state)))
         window.setContentSize(CGSize(width: 900, height: 600))
         window.setFrameOrigin(NSPoint(x: -30000, y: -30000))
-        window.orderFrontRegardless()
+        window.orderFrontUnseen()
         defer { window.orderOut(nil) }
         try await waitFor(state.transcript.page.loaded)
         let webView = try #require(state.transcript.page.webView)
@@ -780,7 +781,7 @@ struct TranscriptTests {
         window.contentView?.addSubview(webView)
         webView.frame = window.contentView?.bounds ?? .zero
         Snapshot.drawsOffScreen(webView)
-        window.orderFrontRegardless()
+        window.orderFrontUnseen()
         try await waitFor(transcript.page.loaded)
         return (transcript, webView, window)
     }

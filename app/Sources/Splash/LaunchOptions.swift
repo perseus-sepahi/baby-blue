@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): text sizes follow the zoom (Zoom).
 import SwiftUI
 
 /// How a model starts: the `splash serve` options of `LaunchOption.all` the model picked can use,
@@ -29,7 +30,7 @@ struct LaunchOptions: View {
                         // A band across the card, as a list groups its rows, so that each part
                         // reads as one.
                         Text(section.rawValue)
-                            .font(.subheadline.weight(.semibold))
+                            .font(Zoom.subheadline.weight(.semibold))
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 10)
@@ -62,7 +63,7 @@ struct LaunchOptions: View {
                 Button("Restore Defaults") { state.options = defaults }
                     .buttonStyle(.hover)
                     .foregroundStyle(.tint)
-                    .font(.callout)
+                    .font(Zoom.callout)
                     .padding(.trailing, -6)
                     .opacity(changed ? 1 : 0)
                     .animation(changed ? Motion.settle : nil, value: changed)
@@ -99,7 +100,7 @@ private struct LanesCostNote: View {
     var body: some View {
         Label("The model running answers \(cost.lanes) requests at once, which leaves \(ContextLength.title(cost.context)) of context; 4 would leave \(ContextLength.title(cost.defaultContext)).",
               systemImage: "info.circle")
-            .font(.callout)
+            .font(Zoom.callout)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -113,7 +114,7 @@ private struct CacheOffNote: View {
 
     var body: some View {
         Label("The model running has the SSD cache off: \(reason).", systemImage: "exclamationmark.triangle.fill")
-            .font(.callout)
+            .font(Zoom.callout)
             .foregroundStyle(.secondary)
             .symbolRenderingMode(.multicolor)
             .fixedSize(horizontal: false, vertical: true)
@@ -265,7 +266,7 @@ private struct OptionRow: View {
                 // in over the rows moving down to make room for it, and out under those moving up
                 // into its place.
                 Label(warning, systemImage: "exclamationmark.triangle.fill")
-                    .font(.callout)
+                    .font(Zoom.callout)
                     .foregroundStyle(.secondary)
                     .symbolRenderingMode(.multicolor)
                     .id(warning)
@@ -441,7 +442,7 @@ private struct CustomValueSheet: View {
                     .focused($focused)
                     .onSubmit(done)
             } header: {
-                Text(title).font(.headline)
+                Text(title).font(Zoom.headline)
             } footer: {
                 Text(message)
             }

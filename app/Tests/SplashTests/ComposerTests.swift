@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): test windows open unseen (orderFrontUnseen).
 import AppKit
 import Foundation
 import SwiftUI
@@ -138,7 +139,7 @@ struct ComposerTests {
         let window = NSWindow(contentViewController: NSHostingController(rootView: MainView().environment(state)))
         window.setContentSize(CGSize(width: 1000, height: 700))
         window.setFrameOrigin(NSPoint(x: -30000, y: -30000))
-        window.orderFrontRegardless()
+        window.orderFrontUnseen()
         defer { window.orderOut(nil) }
         let text = try #require(try await focusedComposer(in: window).enclosingScrollView)
         state.server.start("example/Model", settings: ServeSettings(values: ["--port": String(fake.port)]))
@@ -294,7 +295,7 @@ struct ComposerTests {
             : NSHostingController(rootView: AnyView(chat)))
         window.setContentSize(CGSize(width: 900, height: 600))
         window.setFrameOrigin(NSPoint(x: -30000, y: -30000))
-        window.orderFrontRegardless()
+        window.orderFrontUnseen()
         return (state, window, folder)
     }
 

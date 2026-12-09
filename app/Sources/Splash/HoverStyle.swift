@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): text sizes follow the zoom (Zoom).
 import SwiftUI
 
 /// The look of the app's own buttons: plain, with a rounded highlight under the pointer, a little
@@ -107,7 +108,7 @@ extension CopyButton where Label == CopyGlyph {
 /// The mark of a control that opens a popup menu.
 struct MenuChevron: View {
     var body: some View {
-        Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+        Image(systemName: "chevron.up.chevron.down").font(.system(size: Zoom.scaled(9), weight: .semibold)).foregroundStyle(.secondary)
     }
 }
 
@@ -140,13 +141,13 @@ struct DisclosureRow: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
+                    .font(Zoom.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .rotationEffect(.degrees(open ? 90 : 0))
                     .accessibilityHidden(true)
                 Text(title)
                 if let detail {
-                    Text(detail).font(.callout).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+                    Text(detail).font(Zoom.callout).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
                 }
                 Spacer()
             }

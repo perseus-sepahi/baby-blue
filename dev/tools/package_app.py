@@ -1,7 +1,17 @@
 #!/usr/bin/env python3
-"""Build Splash.app around the packaged runtime, sign it, and wrap it in a DMG."""
+"""Build the app around a pinned, prebuilt Splash runtime, sign it, and wrap it in a DMG.
+
+Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): the app's name, bundle ID,
+copyright and update feed are the fork's (APP_NAME, BUNDLE_ID), Sparkle is off until the fork
+has its own release key, and the runtime is copied from Inco's pinned release
+(PINNED_RUNTIME) instead of being built from source."""
 
 import argparse
+import hashlib
+import json
+import tarfile
+import urllib.request
+import zipfile
 import plistlib
 import re
 import shutil
@@ -15,10 +25,16 @@ sys.path.insert(0, str(ROOT))
 
 from dev.tools import package  # noqa: E402
 
-BUNDLE_ID = "ai.inco.splash"
-# Where Splash is released: each release carries the app's disk image and the
+# The app's name: the bundle's, its executable's, the disk image's. It matches
+# Brand.name in app/Sources/Splash/Brand.swift. A working name until the final
+# one is chosen, as is the bundle ID.
+APP_NAME = "Lagoon"
+BUNDLE_ID = "io.github.perseus-sepahi.lagoon"
+# The fork's repository, where its releases will be published.
+FORK_REPOSITORY = "perseus-sepahi/lagoon"
+# Where the app is released: each release carries the app's disk image and the
 # appcast that offers it (docs/package.md, Updates).
-RELEASES = f"https://github.com/{package.REPOSITORY}/releases"
+RELEASES = f"https://github.com/{FORK_REPOSITORY}/releases"
 # The appcast the app checks for updates, the latest release's. Every app
 # shipped keeps this URL, so it never changes.
 APPCAST_URL = f"{RELEASES}/latest/download/appcast.xml"
@@ -26,7 +42,18 @@ APPCAST_URL = f"{RELEASES}/latest/download/appcast.xml"
 # (docs/package.md, Updates): the app takes an update whose disk image the
 # private half signed or, to replace a lost key, one signed with the app's
 # Developer ID. Without it, the app checks for no update.
-SPARKLE_PUBLIC_KEY = "QAOqAR9iWlOPmkqq0XgbaAPjP8Y/X0lJwfd+W4a9kSc="
+# Empty until the fork makes its own key: the app then checks for no update,
+# so neither Inco's releases nor anyone else's can replace it.
+SPARKLE_PUBLIC_KEY = ""
+# The Splash runtime the app bundles: Inco's release archive of it, which is
+# downloaded once into dist/cache and checked against its SHA-256, or an
+# already extracted copy of the same release given with --runtime.
+PINNED_RUNTIME = {
+    "version": "1.7.8",
+    "url": "https://github.com/incoai/splash/releases/download/1.7.8/"
+    "splash-1.7.8-arm64-macos26.tar.gz",
+    "sha256": "6d92a0fdf7b4347e19290519750496b11f365ee4033ed5fdb457a72dc63fa1c2",
+}
 # The code Sparkle.framework holds besides its library, which installs an
 # update: the installer and the app that shows its progress.
 SPARKLE_HELPERS = ("Versions/B/Autoupdate", "Versions/B/Updater.app")
@@ -44,6 +71,18 @@ MACH_O_MAGICS = frozenset(
         "cafebabf",
     )
 )
+# OpenCode, the agent the app runs (Lagoon): the release's archive, downloaded
+# once into dist/cache and checked against its SHA-256, or the binary given
+# with --opencode. It goes in Contents/Resources/opencode.
+PINNED_OPENCODE = {
+    "version": "2.5.0",
+    "url": "https://github.com/anomalyco/opencode/releases/download/v2.5.0/"
+    "opencode-darwin-arm64.zip",
+    "sha256": "992307bd3be830513e7b4825865e2b73b26f246231aec5fe13f21f09297744e8",
+}
+# What OpenCode, a Bun program, needs under the hardened runtime: JavaScript
+# compiles to code at run time.
+OPENCODE_ENTITLEMENTS = ROOT / "dev/tools/opencode.entitlements"
 # The app's own resources, the Chat's transcript page among them: the bundle
 # SwiftPM builds beside the executable, which the app reads from
 # Contents/Resources (Bundle.resources, app/Sources/Splash/WebPage.swift).
@@ -100,9 +139,9 @@ def info_plist(version, build, macos_min):
         sparkle["SUVerifyUpdateBeforeExtraction"] = True
     return {
         "CFBundleIdentifier": BUNDLE_ID,
-        "CFBundleName": "Splash",
-        "CFBundleDisplayName": "Splash",
-        "CFBundleExecutable": "Splash",
+        "CFBundleName": APP_NAME,
+        "CFBundleDisplayName": APP_NAME,
+        "CFBundleExecutable": APP_NAME,
         "CFBundlePackageType": "APPL",
         "CFBundleShortVersionString": short_version(version),
         "CFBundleVersion": build,
@@ -114,7 +153,7 @@ def info_plist(version, build, macos_min):
         # The app's chat, health and status requests go to its own server,
         # over plain HTTP on 127.0.0.1.
         "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
-        "NSHumanReadableCopyright": "Copyright © Inco AI",
+        "NSHumanReadableCopyright": f"Copyright © Inco AI. {APP_NAME} changes © 2026 its contributors.",
         **sparkle,
     }
 
@@ -198,14 +237,126 @@ def add_sparkle(frameworks, framework):
     (copy / "XPCServices").unlink()
 
 
-def assemble(app, products, version, macos_min):
+def release_version(runtime):
+    """The version a packaged runtime tree's release.json names."""
+    return json.loads((runtime / "release.json").read_text())["version"]
+
+
+def fetch_runtime(cache):
+    """The pinned runtime's release archive, downloaded into cache once and
+    checked against its SHA-256 every time it is used."""
+    archive = cache / PINNED_RUNTIME["url"].rsplit("/", 1)[1]
+    if not archive.is_file():
+        cache.mkdir(parents=True, exist_ok=True)
+        partial = archive.with_suffix(".partial")
+        with urllib.request.urlopen(PINNED_RUNTIME["url"]) as response, partial.open("wb") as out:
+            shutil.copyfileobj(response, out)
+        partial.replace(archive)
+    digest = hashlib.sha256()
+    with archive.open("rb") as stream:
+        for block in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(block)
+    found = digest.hexdigest()
+    if found != PINNED_RUNTIME["sha256"]:
+        raise RuntimeError(f"{archive} has SHA-256 {found}, not the pinned {PINNED_RUNTIME['sha256']}")
+    return archive
+
+
+def sha256_of(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def copy_opencode(destination, binary=None, cache=None):
+    """Put OpenCode into destination/opencode: binary where given, else the
+    pinned release's, downloaded once into cache and checked; then check
+    that it runs and is the pinned version."""
+    destination.mkdir(parents=True, exist_ok=True)
+    target = destination / "opencode"
+    if binary is None:
+        archive = cache / PINNED_OPENCODE["url"].rsplit("/", 1)[1]
+        if not archive.is_file():
+            cache.mkdir(parents=True, exist_ok=True)
+            partial = archive.with_suffix(".partial")
+            with urllib.request.urlopen(PINNED_OPENCODE["url"]) as response, partial.open("wb") as out:
+                shutil.copyfileobj(response, out)
+            partial.replace(archive)
+        found = sha256_of(archive)
+        if found != PINNED_OPENCODE["sha256"]:
+            raise RuntimeError(f"{archive} has SHA-256 {found}, not the pinned {PINNED_OPENCODE['sha256']}")
+        with zipfile.ZipFile(archive) as bundle, bundle.open("opencode") as source, target.open("wb") as out:
+            shutil.copyfileobj(source, out)
+    else:
+        shutil.copy2(binary, target)
+    target.chmod(0o755)
+    printed = subprocess.run([str(target), "--version"], check=True, capture_output=True, text=True).stdout
+    # It prints "opencode v2.5.0".
+    version = printed.split()[-1].lstrip("v") if printed.split() else ""
+    if version != PINNED_OPENCODE["version"]:
+        raise RuntimeError(f"OpenCode is {version}, not the pinned {PINNED_OPENCODE['version']}")
+
+
+def copy_runtime(destination, source=None, cache=None):
+    """Put the pinned runtime into destination: from source, an extracted
+    packaged tree of the pinned version, or else from the release archive
+    fetch_runtime checks."""
+    if source is None:
+        with tarfile.open(fetch_runtime(cache)) as archive:
+            # The archive is the pinned one, checked above; the "tar" filter
+            # still refuses absolute paths and links out of destination.
+            archive.extractall(destination, filter="tar")
+        # The archive holds the tree in one top folder.
+        entries = list(destination.iterdir())
+        if len(entries) == 1 and entries[0].is_dir() and not (destination / "release.json").exists():
+            top = entries[0]
+            for entry in top.iterdir():
+                entry.rename(destination / entry.name)
+            top.rmdir()
+    else:
+        shutil.copytree(source, destination, symlinks=True, dirs_exist_ok=True)
+    # Splash's license and notices travel with its runtime; Homebrew's copy
+    # keeps the license beside libexec rather than in it.
+    for name in package.LICENSE_FILES:
+        if not (destination / name).exists():
+            shutil.copy2(ROOT / name, destination / name)
+    version = release_version(destination)
+    if version != PINNED_RUNTIME["version"]:
+        raise RuntimeError(f"the runtime is {version}, not the pinned {PINNED_RUNTIME['version']}")
+
+
+# The notices and licenses of what the app ships, in the order its
+# Acknowledgements window shows them (Lagoon).
+ACKNOWLEDGEMENTS = (
+    ("Lagoon", "NOTICE"),
+    ("Splash, by Inco AI (Apache License 2.0)", "LICENSE"),
+    ("Third-party code in Splash's runtime", "THIRD_PARTY_NOTICES"),
+    ("OpenCode (MIT)", "dev/licenses/opencode-LICENSE"),
+    ("Sparkle (MIT)", "dev/licenses/sparkle-LICENSE"),
+    ("SwiftTerm (MIT)", "dev/licenses/swiftterm-LICENSE"),
+)
+
+
+def write_acknowledgements(resources):
+    """Write Acknowledgements.txt into resources: each notice and license under
+    its heading."""
+    parts = []
+    for title, path in ACKNOWLEDGEMENTS:
+        text = (ROOT / path).read_text().strip()
+        parts.append(f"{title}\n{'=' * len(title)}\n\n{text}\n")
+    (resources / "Acknowledgements.txt").write_text("\n\n".join(parts))
+
+
+def assemble(app, products, version, macos_min, runtime_source=None, cache=None, opencode=None):
     """Lay out app: the executable, Sparkle.framework in Frameworks, where the
     executable's rpath finds it (app/Package.swift), Info.plist, the icon, the
-    app's resource bundle and, in Resources/splash, the runtime build_runtime
-    builds, whose layout install/paths.py resolves."""
+    app's resource bundle and, in Resources/splash, the pinned runtime
+    copy_runtime puts there, whose layout install/paths.py resolves."""
     contents = app / "Contents"
     (contents / "MacOS").mkdir(parents=True)
-    shutil.copy2(products / "Splash", contents / "MacOS/Splash")
+    shutil.copy2(products / "Splash", contents / "MacOS" / APP_NAME)
     add_sparkle(contents / "Frameworks", products / "Sparkle.framework")
     with (contents / "Info.plist").open("wb") as stream:
         plistlib.dump(info_plist(version, build_number(), macos_min), stream)
@@ -213,7 +364,9 @@ def assemble(app, products, version, macos_min):
     runtime.mkdir(parents=True)
     copy_resources(products, contents / "Resources")
     compile_icon(contents / "Resources", macos_min)
-    package.build_runtime(runtime, version)
+    copy_runtime(runtime, runtime_source, cache)
+    copy_opencode(contents / "Resources/opencode", opencode, cache)
+    write_acknowledgements(contents / "Resources")
 
 
 def codesign_command(path, identity, *options):
@@ -247,6 +400,11 @@ def sign(app, identity):
         identifier = identifiers.get(binary.resolve())
         named = ("--identifier", identifier) if identifier else ()
         codesign(binary, identity, *hardened, *named)
+    # OpenCode, with the JIT its JavaScript engine needs under the hardened runtime.
+    opencode = app / "Contents/Resources/opencode/opencode"
+    if opencode.exists():
+        entitlements = ("--entitlements", str(OPENCODE_ENTITLEMENTS)) if hardened else ()
+        codesign(opencode, identity, *hardened, *entitlements, "--identifier", f"{BUNDLE_ID}.opencode")
     sparkle = app / "Contents/Frameworks/Sparkle.framework"
     for helper in SPARKLE_HELPERS:
         codesign(sparkle / helper, identity, *hardened)
@@ -286,13 +444,13 @@ def build_image(app, image, identity):
     with tempfile.TemporaryDirectory(
         prefix=".package-app-", dir=image.parent
     ) as temporary:
-        folder = Path(temporary) / "Splash"
+        folder = Path(temporary) / APP_NAME
         folder.mkdir()
         subprocess.run(["ditto", str(app), str(folder / app.name)], check=True)
         (folder / "Applications").symlink_to("/Applications")
         temporary_image = Path(temporary) / image.name
         subprocess.run(
-            ["hdiutil", "create", "-volname", "Splash", "-srcfolder", str(folder)]
+            ["hdiutil", "create", "-volname", APP_NAME, "-srcfolder", str(folder)]
             + ["-format", "ULFO", str(temporary_image)],
             check=True,
         )
@@ -301,13 +459,13 @@ def build_image(app, image, identity):
         temporary_image.replace(image)
 
 
-def build_app(dist, version, macos_min, identity):
-    """Build dist/Splash.app, signed with identity, and return it."""
+def build_app(dist, version, macos_min, identity, runtime_source=None, opencode=None):
+    """Build dist/APP_NAME.app, signed with identity, and return it."""
     products = build_products()
-    app = dist / "Splash.app"
+    app = dist / f"{APP_NAME}.app"
     with tempfile.TemporaryDirectory(prefix=".package-app-", dir=dist) as temporary:
         bundle = Path(temporary) / app.name
-        assemble(bundle, products, version, macos_min)
+        assemble(bundle, products, version, macos_min, runtime_source, ROOT / "dist/cache", opencode)
         signed = sign(bundle, identity)
         check_signed(bundle)
         if app.exists():
@@ -322,7 +480,27 @@ def main(argv=None):
     parser.add_argument(
         "target",
         choices=("app", "dmg"),
-        help="app builds dist/Splash.app; dmg also wraps it in dist/Splash-VERSION.dmg",
+        help=f"app builds dist/{APP_NAME}.app; dmg also wraps it in dist/{APP_NAME}-VERSION.dmg",
+    )
+    parser.add_argument(
+        "--dist",
+        type=Path,
+        default=ROOT / "dist",
+        metavar="DIR",
+        help="where to build (dist by default); the download cache stays in dist/cache",
+    )
+    parser.add_argument(
+        "--opencode",
+        type=Path,
+        metavar="BINARY",
+        help="the pinned OpenCode binary to bundle; by default its release archive is downloaded and checked",
+    )
+    parser.add_argument(
+        "--runtime",
+        type=Path,
+        metavar="DIR",
+        help="an extracted copy of the pinned runtime release to bundle, such as "
+        "Homebrew's libexec; by default its release archive is downloaded and checked",
     )
     parser.add_argument("--version", required=True)
     parser.add_argument("--macos-min", required=True, help="minimum macOS, e.g. 26.4")
@@ -335,21 +513,21 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if not short_version(args.version):
         parser.error("release version must start with x.y.z, e.g. 1.4.1-36-g6e9dfe3f")
-    dist = ROOT / "dist"
-    dist.mkdir(exist_ok=True)
-    image = dist / f"Splash-{args.version}.dmg"
+    dist = args.dist.resolve()
+    dist.mkdir(parents=True, exist_ok=True)
+    image = dist / f"{APP_NAME}-{args.version}.dmg"
     if args.target == "dmg" and image.exists():
         parser.error(f"release already exists: {image}")
-    app = build_app(dist, args.version, args.macos_min, args.sign)
+    app = build_app(dist, args.version, args.macos_min, args.sign, args.runtime, args.opencode)
     if args.target == "app":
         return
     build_image(app, image, args.sign)
     print(
         f"Built {image}. It is not notarized and is for local testing only: on "
-        "another Mac, Gatekeeper blocks the Splash.app copied from it until it is "
+        f"another Mac, Gatekeeper blocks the {APP_NAME}.app copied from it until it is "
         "allowed with Open Anyway in System Settings › Privacy & Security, or "
         "its quarantine is removed with "
-        "xattr -dr com.apple.quarantine /Applications/Splash.app. make "
+        f"xattr -dr com.apple.quarantine /Applications/{APP_NAME}.app. make "
         "release-app makes a release (docs/package.md, Releases)."
     )
 

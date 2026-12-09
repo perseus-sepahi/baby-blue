@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): test windows open unseen (orderFrontUnseen).
 import AppKit
 import SwiftUI
 import WebKit
@@ -38,7 +39,7 @@ enum Snapshot {
         window.appearance = NSAppearance(named: appearance)
         window.setContentSize(size)
         window.setFrameOrigin(NSPoint(x: -30000, y: -30000))
-        window.orderFrontRegardless()
+        window.orderFrontUnseen()
         // Web views come in as SwiftUI lays the window out; WebKit reads the switch as their
         // window comes on screen.
         var seen = Set<ObjectIdentifier>()
@@ -48,7 +49,7 @@ enum Snapshot {
             guard !new.isEmpty else { continue }
             new.forEach(drawsOffScreen)
             window.orderOut(nil)
-            window.orderFrontRegardless()
+            window.orderFrontUnseen()
         }
         return window
     }

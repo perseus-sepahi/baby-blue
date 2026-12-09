@@ -1,3 +1,4 @@
+# Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): the fork's names, no release key yet, the pinned runtime.
 import base64
 import io
 import os
@@ -13,9 +14,9 @@ from unittest import mock
 from dev.tools import package, package_app
 
 THIN_ARM64 = bytes.fromhex("cffaedfe0c000001")
-# The release key's public half, SPARKLE_PUBLIC_KEY, as generate_keys printed
-# it once (docs/package.md, Updates).
-RELEASE_KEY = "QAOqAR9iWlOPmkqq0XgbaAPjP8Y/X0lJwfd+W4a9kSc="
+# The release key's public half, SPARKLE_PUBLIC_KEY: none until the Lagoon
+# fork makes its own, so that the app checks for no update meanwhile.
+RELEASE_KEY = ""
 SPARKLE = "APP/Contents/Frameworks/Sparkle.framework"
 
 
@@ -83,10 +84,10 @@ class PackageAppTests(unittest.TestCase):
         self.assertEqual(
             info,
             {
-                "CFBundleIdentifier": "ai.inco.splash",
-                "CFBundleName": "Splash",
-                "CFBundleDisplayName": "Splash",
-                "CFBundleExecutable": "Splash",
+                "CFBundleIdentifier": "io.github.perseus-sepahi.lagoon",
+                "CFBundleName": "Lagoon",
+                "CFBundleDisplayName": "Lagoon",
+                "CFBundleExecutable": "Lagoon",
                 "CFBundlePackageType": "APPL",
                 "CFBundleShortVersionString": "1.4.1",
                 "CFBundleVersion": "1505",
@@ -96,8 +97,8 @@ class PackageAppTests(unittest.TestCase):
                 "LSApplicationCategoryType": "public.app-category.developer-tools",
                 "NSHighResolutionCapable": True,
                 "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
-                "NSHumanReadableCopyright": "Copyright © Inco AI",
-                "SUFeedURL": "https://github.com/incoai/splash/releases/latest/"
+                "NSHumanReadableCopyright": "Copyright © Inco AI. Lagoon changes © 2026 its contributors.",
+                "SUFeedURL": "https://github.com/perseus-sepahi/lagoon/releases/latest/"
                 "download/appcast.xml",
             },
         )
@@ -339,11 +340,11 @@ class PackageAppTests(unittest.TestCase):
         self.assertEqual(
             self.signing_commands("-"),
             [
-                [*adhoc, "--identifier", "ai.inco.splash.engine", "engine/splash"],
+                [*adhoc, "--identifier", "io.github.perseus-sepahi.lagoon.engine", "engine/splash"],
                 [
                     *adhoc,
                     "--identifier",
-                    "ai.inco.splash.python",
+                    "io.github.perseus-sepahi.lagoon.python",
                     "python/bin/python3.13",
                 ],
                 [*adhoc, "python/lib/x.so"],
@@ -365,11 +366,11 @@ class PackageAppTests(unittest.TestCase):
         self.assertEqual(
             self.signing_commands(identity)[:7],
             [
-                [*signed, "--identifier", "ai.inco.splash.engine", "engine/splash"],
+                [*signed, "--identifier", "io.github.perseus-sepahi.lagoon.engine", "engine/splash"],
                 [
                     *signed,
                     "--identifier",
-                    "ai.inco.splash.python",
+                    "io.github.perseus-sepahi.lagoon.python",
                     "python/bin/python3.13",
                 ],
                 [*signed, "python/lib/x.so"],
@@ -409,8 +410,8 @@ class PackageAppTests(unittest.TestCase):
 
     def test_the_disk_image_is_lzfse_and_signed_with_its_own_identifier(self):
         built = [
-            ["ditto", "APP", "FOLDER/Splash/Splash.app"],
-            ["hdiutil", "create", "-volname", "Splash", "-srcfolder", "FOLDER/Splash"]
+            ["ditto", "APP", "FOLDER/Lagoon/Splash.app"],
+            ["hdiutil", "create", "-volname", "Lagoon", "-srcfolder", "FOLDER/Lagoon"]
             + ["-format", "ULFO", "FOLDER/Splash-1.5.0.dmg"],
         ]
         self.assertEqual(self.image_commands("-"), built)
@@ -420,9 +421,41 @@ class PackageAppTests(unittest.TestCase):
             [
                 *built,
                 ["codesign", "--force", "--sign", identity, "--timestamp"]
-                + ["--identifier", "ai.inco.splash.dmg", "FOLDER/Splash-1.5.0.dmg"],
+                + ["--identifier", "io.github.perseus-sepahi.lagoon.dmg", "FOLDER/Splash-1.5.0.dmg"],
             ],
         )
+
+    def test_the_runtime_copied_must_be_the_pinned_release(self):
+        # Added by the Lagoon fork: the app bundles Inco's prebuilt runtime.
+        with tempfile.TemporaryDirectory() as temporary:
+            source, destination = Path(temporary) / "source", Path(temporary) / "app"
+            source.mkdir()
+            (source / "release.json").write_text('{"version": "1.7.8"}')
+            package_app.copy_runtime(destination, source)
+            self.assertEqual(package_app.release_version(destination), "1.7.8")
+            for name in package.LICENSE_FILES:
+                self.assertTrue((destination / name).is_file(), name)
+            (source / "release.json").write_text('{"version": "1.7.9"}')
+            with self.assertRaisesRegex(RuntimeError, "not the pinned 1.7.8"):
+                package_app.copy_runtime(Path(temporary) / "other", source)
+
+    def test_a_runtime_archive_with_another_digest_is_refused(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            cache = Path(temporary)
+            name = package_app.PINNED_RUNTIME["url"].rsplit("/", 1)[1]
+            (cache / name).write_bytes(b"not the release")
+            with self.assertRaisesRegex(RuntimeError, "not the pinned"):
+                package_app.fetch_runtime(cache)
+
+    def test_the_acknowledgements_hold_every_license_shipped(self):
+        # Added by the Lagoon fork: the Acknowledgements window shows this file.
+        with tempfile.TemporaryDirectory() as temporary:
+            package_app.write_acknowledgements(Path(temporary))
+            text = (Path(temporary) / "Acknowledgements.txt").read_text()
+            for title, _ in package_app.ACKNOWLEDGEMENTS:
+                self.assertIn(title, text)
+            self.assertIn("Apache License", text)
+            self.assertIn("Copyright (c) 2025 opencode", text)
 
     def test_invalid_arguments_stop_before_the_build(self):
         # The bundle's short version needs the release version's x.y.z.

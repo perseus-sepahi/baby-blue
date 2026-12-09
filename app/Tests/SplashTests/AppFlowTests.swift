@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): SPLASH_APP_TEXT_ONLY.
 import Darwin
 import Foundation
 import SwiftUI
@@ -9,12 +10,15 @@ import Testing
 /// views, driven as its buttons drive them. Runs when `SPLASH_RUNTIME` names a packaged runtime and
 /// `SPLASH_APP_MODELS` installed models (two to switch between); `SPLASH_APP_PORT` (a free one) is
 /// the port it serves on, `SPLASH_APP_DOWNLOAD` a model to download, cancel and download again, and
-/// `SPLASH_APP_SNAPSHOTS` a folder for the windows it renders on the way.
+/// `SPLASH_APP_SNAPSHOTS` a folder for the windows it renders on the way. `SPLASH_APP_TEXT_ONLY`
+/// names the models of `SPLASH_APP_MODELS` that start with Text only (`--language-only`), such as
+/// a GGUF whose vision projector the runtime doesn't recognize. (Added by the Lagoon fork.)
 enum AppFlow {
     static let environment = ProcessInfo.processInfo.environment
     static let models = environment["SPLASH_APP_MODELS"]
         .map { $0.split(separator: " ").map(String.init) }.flatMap { $0.isEmpty ? nil : $0 }
     static let port = Int(environment["SPLASH_APP_PORT"] ?? "") ?? freePort()
+    static let textOnly = Set((environment["SPLASH_APP_TEXT_ONLY"] ?? "").split(separator: " ").map(String.init))
     /// The defaults of every test of a run, kept from one to the next as an app's are, apart from
     /// the user's: each test's launch is a relaunch of one app, which stops the server an earlier
     /// one left running before it starts its own on the same port.
@@ -47,6 +51,7 @@ final class AppFlowTests {
         #expect(runtime.packaged)
         state = AppState.forTests(in: folder, runtime: runtime, defaults: AppFlow.defaults)
         model = Self.models![0]
+        Self.startsTextOnly(model, state)
         await state.launch()
         // The window opens on the Server, and nothing starts until the user starts it.
         #expect(state.section == .server)
@@ -56,6 +61,11 @@ final class AppFlowTests {
     isolated deinit {
         state.quit()
         try? FileManager.default.removeItem(at: folder)
+    }
+
+    /// Sets Text only for the next start as `SPLASH_APP_TEXT_ONLY` has it for `model`.
+    static func startsTextOnly(_ model: String, _ state: AppState) {
+        state.options["--language-only"] = AppFlow.textOnly.contains(model) ? "true" : nil
     }
 
     /// The next launch of the app, as after a quit or a crash of this one.
@@ -142,7 +152,9 @@ final class AppFlowTests {
 
     @Test func switchingStopsOneModelAndStartsTheNext() async throws {
         guard let models = Self.models, models.count > 1 else { return }
+        Self.startsTextOnly(models[1], state)
         try await install(models[1])
+        Self.startsTextOnly(model, state)
         state.start(model)
         try await ready()
         try await converse("Say hi.")
@@ -151,6 +163,7 @@ final class AppFlowTests {
         state.selection = models[1]
         #expect(state.server.model == model && state.server.phase == .ready)
         await Snapshot.save("server-switch", MainView().environment(state))
+        Self.startsTextOnly(models[1], state)
         state.start(models[1])
         #expect(state.server.phase == .stopping)
         #expect(state.server.next == models[1])
@@ -294,7 +307,7 @@ final class AppFlowTests {
     private func install(_ model: String) async throws {
         await state.refresh().value
         guard !state.isInstalled(model) else { return }
-        state.installer.install(model)
+        state.installer.install(model, textOnly: state.settings(for: model).textOnly)
         try await waitFor(!state.installer.running, "installed \(model)", seconds: 3600)
         #expect(state.installer.failure == nil, "\(String(describing: state.installer.failure))")
         #expect(state.isInstalled(model))

@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): the app's name and its own folders come from Brand.
 import Darwin
 import Foundation
 import Observation
@@ -96,8 +97,8 @@ final class Installer {
         switch result {
         case .checked(.updated): ("\(name) is updated", "Its next start uses the new files.", true)
         case .checked(.upToDate): ("\(name) is up to date", "Hugging Face has nothing newer.", true)
-        case .checked(.unreachable): ("Splash couldn’t check \(name) for updates", "Hugging Face was not reachable.", false)
-        case .checked(.kept): ("Splash couldn’t update \(name)", "It kept the installed version.", false)
+        case .checked(.unreachable): ("\(Brand.name) couldn’t check \(name) for updates", "Hugging Face was not reachable.", false)
+        case .checked(.kept): ("\(Brand.name) couldn’t update \(name)", "It kept the installed version.", false)
         case .deleted(let freed) where freed > 0: ("Deleted \(name)", "Freed \(Format.size(freed)).", true)
         case .deleted: ("Deleted \(name)", "Its files stayed: other models or tools use them.", true)
         }
@@ -120,7 +121,7 @@ final class Installer {
         case "not_found":
             return "Hugging Face has no public model named \(name). Check the name, then try again."
         case "offline":
-            return "Splash couldn’t reach Hugging Face. Check the internet connection, then try again."
+            return "\(Brand.name) couldn’t reach Hugging Face. Check the internet connection, then try again."
         case "interrupted":
             return "The connection to Hugging Face dropped during the download. Check the internet connection, then try again."
         case "auth":
@@ -230,7 +231,7 @@ final class Installer {
                 exited: { [weak self] in self?.exited($0) }
             )
         } catch {
-            failure = (model, "Splash couldn’t start: \(error.localizedDescription)")
+            failure = (model, "\(Brand.name) couldn’t start: \(error.localizedDescription)")
             self.model = nil
             return
         }

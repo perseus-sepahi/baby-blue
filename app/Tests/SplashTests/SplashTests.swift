@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): messages name the app through Brand.
 import AppKit
 import Foundation
 import Testing
@@ -397,11 +398,11 @@ struct ServeSettingsTests {
         #expect(problem(failure("port"))
             == "Port 8000 is in use by another app. Quit that app, or choose another port in Launch Options › Advanced.")
         #expect(problem(failure("upgrade"))
-            == "Splash is being updated. Wait for the update to finish, then start it again.")
+            == "\(Brand.name) is being updated. Wait for the update to finish, then start it again.")
         #expect(problem(failure("install", message: "a/b is not installed"))
-            == "Splash couldn’t prepare its files: a/b is not installed")
+            == "\(Brand.name) couldn’t prepare its files: a/b is not installed")
         #expect(problem(failure("model", message: "no supported model has this architecture (Llama)"))
-            == "Splash can’t serve this model: no supported model has this architecture (Llama)")
+            == "\(Brand.name) can’t serve this model: no supported model has this architecture (Llama)")
         #expect(problem(failure("internal"))
             == "It stopped: the engine's words. The log has the details.")
         // A value the launcher refused, by the title of the launch option that sets it.
@@ -1656,7 +1657,7 @@ struct OutputTests {
             return Installer.problem(try #require(Installer.Failure(line: line)), model: "a/b:Q4")
         }
         #expect(try words("not_found") == "Hugging Face has no public model named a/b. Check the name, then try again.")
-        #expect(try words("offline") == "Splash couldn’t reach Hugging Face. Check the internet connection, then try again.")
+        #expect(try words("offline") == "\(Brand.name) couldn’t reach Hugging Face. Check the internet connection, then try again.")
         #expect(try words("auth")
             == "Hugging Face refused access to a/b. Sign in with an account that can read it (hf auth login) and, "
                 + "if the model asks, accept its terms at huggingface.co/a/b, then try again.")
@@ -1702,8 +1703,8 @@ struct OutputTests {
         }
         #expect(words(.checked(.updated)) == "Q is updated / Its next start uses the new files.")
         #expect(words(.checked(.upToDate)) == "Q is up to date / Hugging Face has nothing newer.")
-        #expect(words(.checked(.unreachable)) == "Splash couldn’t check Q for updates / Hugging Face was not reachable. !")
-        #expect(words(.checked(.kept)) == "Splash couldn’t update Q / It kept the installed version. !")
+        #expect(words(.checked(.unreachable)) == "\(Brand.name) couldn’t check Q for updates / Hugging Face was not reachable. !")
+        #expect(words(.checked(.kept)) == "\(Brand.name) couldn’t update Q / It kept the installed version. !")
         #expect(words(.deleted(freed: 15_000_000_000)) == "Deleted Q / Freed 15 GB.")
         #expect(words(.deleted(freed: 0)) == "Deleted Q / Its files stayed: other models or tools use them.")
     }
@@ -1960,7 +1961,7 @@ struct ChatTests {
         let state = fake.state()
         defer { state.quit() }
         await state.launch()
-        #expect(state.blocker?.title == "Splash Can’t Use Its Data Folder")
+        #expect(state.blocker?.title == "\(Brand.name) Can’t Use Its Data Folder")
         #expect(state.blocker?.message.hasPrefix("SPLASH_DATA_DIR must be an absolute path, not “splash-data”.") == true)
         #expect(state.installed.isEmpty && !state.server.running)
     }

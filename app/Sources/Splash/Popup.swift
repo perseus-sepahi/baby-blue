@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): text sizes follow the zoom (Zoom).
 import AppKit
 import SwiftUI
 
@@ -76,7 +77,7 @@ struct PopupList: View {
         VStack(alignment: .leading, spacing: 1) {
             if let header {
                 Text(header)
-                    .font(.callout)
+                    .font(Zoom.callout)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 10)
                     .padding(.top, 4)
@@ -113,7 +114,7 @@ private struct PopupRow: View {
                     Text(item.title)
                     if let badge = item.badge {
                         Text(badge)
-                            .font(.subheadline)
+                            .font(Zoom.subheadline)
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 1)
@@ -122,7 +123,7 @@ private struct PopupRow: View {
                 }
                 Spacer(minLength: 16)
                 Image(systemName: "checkmark")
-                    .font(.callout.weight(.semibold))
+                    .font(Zoom.callout.weight(.semibold))
                     .foregroundStyle(.tint)
                     .opacity(chosen ? 1 : 0)
             }

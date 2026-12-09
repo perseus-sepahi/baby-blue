@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): the log folder comes from Brand.
 import AppKit
 import Darwin
 import Foundation
@@ -646,7 +647,7 @@ struct DrawerTests {
     /// once a start writes it.
     @Test func aLogNotWrittenYetShowsWhatIsWrittenOnceItIs() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "splash-drawer-\(UUID().uuidString)")
-        let file = folder.appending(path: "Logs/Splash/server.log")
+        let file = folder.appending(path: "Logs/\(Brand.folder)/server.log")
         let window = Self.window(LogText(url: file))
         defer { Self.close(window); try? FileManager.default.removeItem(at: folder) }
         try await waitFor(Self.textView(in: window) != nil)
@@ -675,7 +676,7 @@ struct DrawerTests {
         let window = NSWindow(contentViewController: NSHostingController(rootView: view))
         window.setContentSize(CGSize(width: 800, height: 600))
         window.setFrameOrigin(NSPoint(x: -30000, y: -30000))
-        window.orderFrontRegardless()
+        window.orderFrontUnseen()
         return window
     }
 

@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): test windows open unseen (orderFrontUnseen).
 import AppKit
 import Darwin
 import Foundation
@@ -177,5 +178,23 @@ extension AppState {
     static func forTests() -> (AppState, URL) {
         let folder = FileManager.default.temporaryDirectory.appending(path: "splash-tests-\(UUID().uuidString)")
         return (forTests(in: folder), folder)
+    }
+}
+
+// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0).
+extension NSWindow {
+    /// Orders a test's window in, drawing and laid out as a window on screen is, where nobody sees
+    /// it or clicks it: fully transparent, behind every other window, letting clicks through, out of
+    /// Mission Control and the window cycle. macOS moves a titled window put far off the screen
+    /// back onto it as it orders it in, over the work of whoever runs the tests. Web views keep
+    /// drawing with occlusion detection off (`Snapshot.drawsOffScreen`); pictures are drawn from
+    /// the views, which the window's transparency leaves alone.
+    @MainActor func orderFrontUnseen() {
+        alphaValue = 0
+        ignoresMouseEvents = true
+        hasShadow = false
+        level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)))
+        collectionBehavior = [.transient, .ignoresCycle, .stationary]
+        orderFrontRegardless()
     }
 }

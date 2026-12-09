@@ -19,6 +19,10 @@ final class WebPage: NSObject {
     /// The schemes the page loads from the app, as the Chat's images, and what serves each.
     private let schemes: [String: any WKURLSchemeHandler]
     private(set) var webView: WKWebView?
+    /// How large the page draws (Lagoon, `Zoom`).
+    var zoom: Double = 1 {
+        didSet { webView?.pageZoom = zoom }
+    }
     /// Whether the page has loaded, and takes data.
     private(set) var loaded = false
     /// When the page loaded again after its process ended, the last three times, which bound how
@@ -56,6 +60,7 @@ final class WebPage: NSObject {
         view.unregisterDraggedTypes()
         view.navigationDelegate = self
         view.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
+        view.pageZoom = zoom
         webView = view
     }
 

@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): the app's name and its own folders come from Brand.
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -62,8 +63,8 @@ private struct ServerSections: View {
                 || state.installer.running || state.keyProblem != nil || !awaitingVision.isEmpty {
                 GroupedSection {
                     if let problem = state.keyProblem {
-                        NoticeRow(title: "Splash can’t use its API key",
-                                  message: "The Keychain says: \(problem) Allow Splash to use it, then try again.",
+                        NoticeRow(title: "\(Brand.name) can’t use its API key",
+                                  message: "The Keychain says: \(problem) Allow \(Brand.name) to use it, then try again.",
                                   action: ("Try Again", state.retryKey))
                     }
                     if case .failed(let message) = state.server.phase, let model = state.server.model {
@@ -83,11 +84,11 @@ private struct ServerSections: View {
                                       dismiss: state.installer.dismissFailure,
                                       action: ("Download Again", { state.download(failure.model) }))
                         case .check:
-                            NoticeRow(title: "Splash couldn’t check \(name) for updates", message: failure.message,
+                            NoticeRow(title: "\(Brand.name) couldn’t check \(name) for updates", message: failure.message,
                                       log: .downloads, dismiss: state.installer.dismissFailure,
                                       action: ("Check Again", { state.checkForUpdates(failure.model) }))
                         case .removal:
-                            NoticeRow(title: "Splash couldn’t delete \(name)", message: failure.message, log: .downloads,
+                            NoticeRow(title: "\(Brand.name) couldn’t delete \(name)", message: failure.message, log: .downloads,
                                       dismiss: state.installer.dismissFailure)
                         }
                     }
@@ -98,7 +99,7 @@ private struct ServerSections: View {
                         // One download at a time, and the model that runs is updated once stopped.
                         let serving = state.serving(model.id)
                         NoticeRow(quietSymbol: "photo", title: "\(state.displayName(of: model.id)) is installed text only",
-                                  message: "Splash serves its images now. \(serving ? "Stop it, then update" : "Update") it to add its vision tower.",
+                                  message: "\(Brand.name) serves its images now. \(serving ? "Stop it, then update" : "Update") it to add its vision tower.",
                                   action: serving || !state.ready || state.installer.running
                                       ? nil : ("Update", { state.checkForUpdates(model.id) }))
                     }
@@ -185,19 +186,19 @@ private struct ServerSections: View {
     /// looked for and after.
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Welcome to Splash")
-                .font(.title2.weight(.semibold))
+            Text("Welcome to \(Brand.name)")
+                .font(Zoom.title2.weight(.semibold))
                 .foregroundStyle(.primary)
             if state.findingCachedModels {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
                     Text("Looking for models already on this Mac…")
                 }
-                .font(.body)
+                .font(Zoom.body)
                 .foregroundStyle(.secondary)
             } else {
-                Text("Splash runs AI models privately on this Mac. Download one to get started.")
-                    .font(.body)
+                Text("\(Brand.name) runs AI models privately on this Mac. Download one to get started.")
+                    .font(Zoom.body)
                     .foregroundStyle(.secondary)
             }
         }
@@ -221,10 +222,10 @@ private struct ControlBar: View {
             VStack(alignment: .leading, spacing: 2) {
                 // At its end, as the Server button cuts the model's name.
                 Text(model.map(state.displayName(of:)) ?? "")
-                    .font(.headline)
+                    .font(Zoom.headline)
                     .truncationMode(.tail)
                 detail
-                    .font(.callout)
+                    .font(Zoom.callout)
                     .foregroundStyle(.secondary)
             }
             Spacer()
@@ -386,7 +387,7 @@ struct RequestLog: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if requests.isEmpty {
-                        Text("No requests yet.").font(.callout).foregroundStyle(.tertiary).frame(height: 22)
+                        Text("No requests yet.").font(Zoom.callout).foregroundStyle(.tertiary).frame(height: 22)
                     }
                     ForEach(requests) { request in
                         RequestRow(request: request)
@@ -427,7 +428,7 @@ private struct RequestRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(request.time).font(.subheadline).foregroundStyle(.tertiary).frame(width: 56, alignment: .leading)
+            Text(request.time).font(Zoom.subheadline).foregroundStyle(.tertiary).frame(width: 56, alignment: .leading)
             if let end = request.end {
                 switch end.outcome {
                 case .cancelled:
@@ -435,7 +436,7 @@ private struct RequestRow: View {
                 case .retried:
                     Text("Run again after the engine restart").foregroundStyle(.secondary)
                 case .error:
-                    Image(systemName: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor).font(.system(size: 11))
+                    Image(systemName: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor).font(.system(size: Zoom.scaled(11)))
                     Text(end.message ?? "").foregroundStyle(.secondary)
                 case .done, .started:
                     Text(tokens(end.output ?? 0))
@@ -459,7 +460,7 @@ private struct RequestRow: View {
                 }
             }
         }
-        .font(.callout)
+        .font(Zoom.callout)
         .monospacedDigit()
         .lineLimit(1)
         .frame(height: 22)
@@ -523,7 +524,7 @@ struct SectionTitle: View {
     let text: String
 
     var body: some View {
-        Text(text).font(.headline).foregroundStyle(.primary).textCase(nil)
+        Text(text).font(Zoom.headline).foregroundStyle(.primary).textCase(nil)
             .accessibilityAddTraits(.isHeader)
     }
 }
@@ -550,9 +551,9 @@ private struct NoticeRow: View {
                 Image(systemName: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor)
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.headline)
+                Text(title).font(Zoom.headline)
                 Text(message)
-                    .font(.callout)
+                    .font(Zoom.callout)
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
                     .lineLimit(3)
@@ -585,7 +586,7 @@ private struct DownloadRow: View {
                 let name = installer.model.map(state.displayName(of:)) ?? ""
                 // A check says so until it finds something to download.
                 Text(installer.work.phrase(name, downloading: installer.progress != nil))
-                    .font(.headline)
+                    .font(Zoom.headline)
                 Spacer()
                 // A deletion is quick, and cut short it would leave files no one uses.
                 if installer.work != .removal { Button("Cancel") { installer.cancel() } }
@@ -596,7 +597,7 @@ private struct DownloadRow: View {
                 ProgressView().progressViewStyle(.linear)
             }
             TimelineView(.periodic(from: .now, by: 1)) { _ in
-                Text(caption).font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                Text(caption).font(Zoom.callout).foregroundStyle(.secondary).monospacedDigit()
             }
         }
         .padding(.vertical, 4)
@@ -628,7 +629,7 @@ private struct WarmupRow: View {
         let server = state.server
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Warming up \(server.model.map(state.displayName(of:)) ?? "")").font(.headline)
+                Text("Warming up \(server.model.map(state.displayName(of:)) ?? "")").font(Zoom.headline)
                 Spacer()
                 if let warmup = server.warmup {
                     Text("\(warmup.steps_done) of \(warmup.steps) steps").foregroundStyle(.secondary).monospacedDigit()
@@ -639,7 +640,7 @@ private struct WarmupRow: View {
             } else {
                 ProgressView().progressViewStyle(.linear)
             }
-            Text(server.step.note ?? "").font(.callout).foregroundStyle(.secondary)
+            Text(server.step.note ?? "").font(Zoom.callout).foregroundStyle(.secondary)
         }
         .padding(.vertical, 4)
     }
@@ -668,7 +669,7 @@ private struct ModelRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(state.catalog.name(of: model.id))
                     Text(detail)
-                        .font(.callout)
+                        .font(Zoom.callout)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -679,7 +680,7 @@ private struct ModelRow: View {
                 Color.clear.frame(width: 24, height: 24)
                 // One check at a time: it shows within `quick` and leaves at once.
                 Image(systemName: "checkmark")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: Zoom.scaled(13), weight: .semibold))
                     .foregroundStyle(.tint)
                     .frame(width: 16)
                     .opacity(selected ? 1 : 0)
@@ -802,7 +803,7 @@ private struct SuggestedRow: View {
                 Text(variant.name)
                 Text(([recommended ? "Recommended" : nil, variant.about, Format.size(Format.gigabytes(variant.size))]
                     as [String?]).compactMap { $0 }.joined(separator: " · "))
-                    .font(.callout)
+                    .font(Zoom.callout)
                     .foregroundStyle(.secondary)
             }
         }
@@ -850,9 +851,9 @@ private struct CustomModelSheet: View {
                     .focused($focused)
                     .onSubmit(download)
             } header: {
-                Text("Download Another Model").font(.headline)
+                Text("Download Another Model").font(Zoom.headline)
             } footer: {
-                Text("Any Hugging Face model Splash runs, such as unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M.")
+                Text("Any Hugging Face model \(Brand.name) runs, such as unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_M.")
             }
         }
         .formStyle(.grouped)

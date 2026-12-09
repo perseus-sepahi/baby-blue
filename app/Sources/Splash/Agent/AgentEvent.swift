@@ -1,0 +1,172 @@
+// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+
+import Foundation
+
+/// A tool call of the agent's, as the transcript shows it: what it is, what it was given, and how
+/// it went.
+struct ToolCall: Codable, Equatable, Sendable, Identifiable {
+    enum Status: String, Codable, Sendable { case running, done, failed }
+
+    let id: String
+    var name: String
+    /// Its input, as compact JSON.
+    var input: String = ""
+    /// What it gave back, cut to `ToolCall.outputLimit`, or why it failed.
+    var output: String = ""
+    var status: Status = .running
+
+    static let outputLimit = 4000
+
+    static func clipped(_ text: String) -> String {
+        text.count > outputLimit ? String(text.prefix(outputLimit)) + "\n…" : text
+    }
+}
+
+/// The agent asking before a tool acts: what it wants to do, on what, and, for an edit, the change.
+struct PermissionRequest: Equatable, Sendable, Identifiable {
+    let id: String
+    let session: String
+    /// The kind of action, as OpenCode names it: edit, shell, webfetch, websearch, read, …
+    let action: String
+    /// What it acts on: files, a command, an address.
+    let resources: [String]
+    /// The change an edit would make, as a unified diff, where it has one.
+    let patch: String?
+}
+
+/// The one change a tool call or a permission brings to a reply.
+enum AgentUpdate: Equatable, Sendable {
+    case tool(ToolCall)
+    /// The question now asked; nil once it is answered.
+    case permission(PermissionRequest?)
+    /// The user's message OpenCode took for the turn, by which it is undone.
+    case turn(String)
+}
+
+/// What OpenCode's event stream (`/api/event`) tells of a session, as the app reads it.
+enum AgentEvent: Equatable, Sendable {
+    /// The stream is open; what happens from now on comes through it.
+    case connected
+    case reasoning(session: String, delta: String)
+    case text(session: String, delta: String)
+    /// A tool call began; its input comes with `toolCalled`.
+    case toolStarted(session: String, id: String, name: String)
+    case toolCalled(session: String, id: String, input: String)
+    case toolSucceeded(session: String, id: String, output: String)
+    case toolFailed(session: String, id: String, error: String)
+    case permissionAsked(PermissionRequest)
+    case permissionReplied(session: String, request: String)
+    /// The tokens a step's thinking took, and all it wrote.
+    case stepEnded(session: String, reasoningTokens: Int?, outputTokens: Int? = nil)
+    /// The turn ended: answered, stopped, or failed with `error`.
+    case finished(session: String, error: String?)
+
+    /// The session it is about; nil for one about none.
+    var session: String? {
+        switch self {
+        case .connected: nil
+        case .reasoning(let session, _), .text(let session, _), .toolStarted(let session, _, _),
+             .toolCalled(let session, _, _), .toolSucceeded(let session, _, _), .toolFailed(let session, _, _),
+             .permissionReplied(let session, _), .stepEnded(let session, _, _), .finished(let session, _):
+            session
+        case .permissionAsked(let request): request.session
+        }
+    }
+
+    /// The event one `data:` payload of the stream holds; nil for one the app has no use for.
+    static func parse(_ payload: Data) -> AgentEvent? {
+        guard let object = try? JSONSerialization.jsonObject(with: payload) as? [String: Any],
+              let type = object["type"] as? String else { return nil }
+        let data = object["data"] as? [String: Any] ?? [:]
+        if type == "server.connected" { return .connected }
+        guard let session = data["sessionID"] as? String else { return nil }
+        let id = data["id"] as? String ?? ""
+        switch type {
+        case "session.reasoning.delta":
+            return .reasoning(session: session, delta: data["delta"] as? String ?? "")
+        case "session.text.delta":
+            return .text(session: session, delta: data["delta"] as? String ?? "")
+        case "session.tool.input.started":
+            return .toolStarted(session: session, id: id, name: data["name"] as? String ?? "tool")
+        case "session.tool.called":
+            return .toolCalled(session: session, id: id, input: compact(data["input"]))
+        case "session.tool.success":
+            return .toolSucceeded(session: session, id: id, output: text(of: data["content"]))
+        case "session.tool.failed":
+            return .toolFailed(session: session, id: id, error: message(of: data["error"]) ?? "The tool failed.")
+        case "permission.asked":
+            let files = (data["metadata"] as? [String: Any])?["files"] as? [[String: Any]] ?? []
+            let patch = files.compactMap { $0["patch"] as? String }.joined(separator: "\n")
+            return .permissionAsked(PermissionRequest(id: id, session: session, action: data["action"] as? String ?? "",
+                                                      resources: data["resources"] as? [String] ?? [],
+                                                      patch: patch.isEmpty ? nil : patch))
+        case "permission.replied":
+            return .permissionReplied(session: session, request: data["requestID"] as? String ?? "")
+        case "session.step.ended":
+            let tokens = data["tokens"] as? [String: Any]
+            return .stepEnded(session: session, reasoningTokens: tokens?["reasoning"] as? Int,
+                              // Output holds the thinking's tokens already (26 = 20 + a tool call's 6, as recorded).
+                              outputTokens: tokens?["output"] as? Int)
+        case "session.execution.succeeded", "session.execution.interrupted":
+            return .finished(session: session, error: nil)
+        case "session.execution.failed":
+            return .finished(session: session, error: message(of: data["error"]) ?? "The agent ran into a problem.")
+        default:
+            return nil
+        }
+    }
+
+    private static func compact(_ value: Any?) -> String {
+        guard let value, JSONSerialization.isValidJSONObject(value),
+              let data = try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .withoutEscapingSlashes])
+        else { return value.map { "\($0)" } ?? "" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    /// The text of a tool's content parts.
+    private static func text(of content: Any?) -> String {
+        let parts = content as? [[String: Any]] ?? []
+        return ToolCall.clipped(parts.compactMap { $0["text"] as? String }.joined(separator: "\n"))
+    }
+
+    private static func message(of error: Any?) -> String? {
+        if let error = error as? String { return error }
+        if let error = error as? [String: Any] { return error["message"] as? String ?? (error["data"] as? [String: Any])?["message"] as? String }
+        return nil
+    }
+}
+
+/// Reads a server-sent event stream: the `data:` lines of each event, joined, once a blank line
+/// ends it.
+struct EventStreamReader {
+    private var data: [String] = []
+
+    /// The payload `line` completes, if it ends an event.
+    mutating func take(_ line: String) -> Data? {
+        if line.hasPrefix("data:") {
+            data.append(String(line.dropFirst(5).drop { $0 == " " }))
+            return nil
+        }
+        guard line.isEmpty, !data.isEmpty else { return nil }
+        defer { data = [] }
+        return Data(data.joined(separator: "\n").utf8)
+    }
+}
+
+extension TranscriptMessage.Permission {
+    /// The question as the transcript's card asks it.
+    init(_ request: PermissionRequest) {
+        id = request.id
+        let what = request.resources.joined(separator: ", ")
+        switch request.action {
+        case "webfetch": title = "Read a web page?"
+        case "websearch": title = "Search the web?"
+        case "edit", "write": title = "Change files?"
+        case "shell": title = "Run a command?"
+        case "read": title = "Read a file?"
+        default: title = "Use \(request.action)?"
+        }
+        detail = what
+        patch = request.patch
+    }
+}

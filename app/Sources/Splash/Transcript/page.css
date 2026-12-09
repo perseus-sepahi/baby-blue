@@ -1,3 +1,4 @@
+/* Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): Lagoon's turquoise. */
 /* The transcript page's look: the system's reading font and colors, following the app's
    appearance, the app's motion, the 680 pt column, the app's buttons and symbols, the user's words,
    the actions under a reply, and a line that opens to what it holds; how they lay out in the
@@ -14,7 +15,7 @@
   --separator: -apple-system-separator;
   /* The mark's color (Color.splash in Mark.swift), the app's one accent: the user's messages are
      tinted with it. */
-  --splash: color(display-p3 0.055 0.604 0.588);
+  --splash: color(display-p3 0.016 0.537 0.592);
   --bubble: color-mix(in srgb, var(--splash) 11%, transparent);
   /* Fills WebKit doesn't name, as shares of the quaternary label color: inline code (the tertiary
      system fill), a button under the pointer. */
@@ -30,7 +31,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --link: rgb(65 156 255);
-    --splash: color(display-p3 0.345 0.902 0.878);
+    --splash: color(display-p3 0.400 0.902 0.851);
     --bubble: color-mix(in srgb, var(--splash) 14%, transparent);
   }
 }

@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): the app's name and its own folders come from Brand.
 import SwiftUI
 
 /// The main window: the Chat, as the switch at the toolbar's start picks, or the Server, which the
@@ -17,7 +18,13 @@ struct MainView: View {
             }
         }
             .frame(minWidth: 800, minHeight: 560)
-            .navigationTitle("Splash")
+            // Text with no size of its own at the zoom (Lagoon).
+            .font(Zoom.body)
+            // Lagoon's first launch.
+            .sheet(isPresented: Binding(get: { state.showsWelcome }, set: { state.showsWelcome = $0 })) {
+                Welcome().environment(state)
+            }
+            .navigationTitle(Brand.name)
             .toolbar(removing: .title)
             // No band of its own behind the toolbar, which the window puts there once a transcript
             // scrolls under it, over the sidebar too: the sidebar runs up to the window's top. A
@@ -64,7 +71,7 @@ struct MainView: View {
             VStack(spacing: 10) {
                 ProgressView().controlSize(.small)
                 if let wait = state.launchWait {
-                    Text(wait).font(.callout).foregroundStyle(.secondary)
+                    Text(wait).font(Zoom.callout).foregroundStyle(.secondary)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -173,7 +180,8 @@ struct Segments<Value: Hashable>: View {
 }
 
 /// The width of the Chat's sidebar, its divider's point not included.
-let sidebarWidth: CGFloat = 280
+/// The sidebar's width, at the zoom (Lagoon).
+var sidebarWidth: CGFloat { Zoom.width(280) }
 
 /// The Chat's sidebar beside its content, a column of the window's height, up through the toolbar,
 /// that slides away as the toolbar's button and ⌘B hide it. Hidden, it keeps its place in the
@@ -262,7 +270,7 @@ struct SidebarButton: View {
     var body: some View {
         Button { state.toggleSidebar() } label: {
             Image(systemName: "sidebar.left")
-                .font(.system(size: 15))
+                .font(.system(size: Zoom.scaled(15)))
                 .foregroundStyle(.secondary)
                 .frame(width: 32, height: 32)
                 .contentShape(.circle)
@@ -319,7 +327,7 @@ struct ServerButton: View {
                     .truncationMode(.tail)
                     .frame(maxWidth: 220)
             }
-            .font(.callout.weight(.medium))
+            .font(Zoom.callout.weight(.medium))
             .foregroundStyle(selected ? .primary : .secondary)
             .padding(.horizontal, 12)
             .frame(height: 28)
@@ -394,7 +402,7 @@ struct Figure: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 3) {
                 Text(value ?? "–")
-                    .font(.system(size: compact ? 15 : 22, weight: .medium))
+                    .font(.system(size: Zoom.scaled(compact ? 15 : 22), weight: .medium))
                     .foregroundStyle(value == nil ? .tertiary : .primary)
                     .monospacedDigit()
                     // In place: a rolling or fading figure is redrawn on the CPU in every frame
@@ -404,7 +412,7 @@ struct Figure: View {
                     Text(unit).font(compact ? .subheadline : .callout).foregroundStyle(.secondary)
                 }
             }
-            Text(caption).font(.subheadline).foregroundStyle(.secondary)
+            Text(caption).font(Zoom.subheadline).foregroundStyle(.secondary)
         }
         .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .leading)

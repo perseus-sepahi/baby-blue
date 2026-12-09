@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): tool calls and permission cards.
 // The Chat's transcript: the open conversation as the app sends it (Transcript.swift). The app
 // calls page.setup once the page has loaded, show with the whole conversation when it changes, and
 // update with its last message alone, a reply as it streams or once it has ended; the page sends
@@ -33,7 +34,9 @@ const transcript = (() => {
     '<div class="line"><button type="button" class="hover toggle"><span class="glyph chevron"></span>' +
     '<span class="verb"></span><span class="facts"></span></button>' +
     '<div class="thought"><div class="fold"><div class="reasoning"><div class="text"><div></div></div></div></div></div></div>' +
+    '<div class="tools"></div>' +
     '<div class="markdown"></div>' +
+    '<div class="permission"></div>' +
     '<p class="error"><span class="glyph warning"></span><span class="message"></span></p>' +
     '<div class="actions"><button type="button" class="hover copy-reply" title="Copy" aria-label="Copy Reply">' + markdown.copyGlyphs +
     '</button><button type="button" class="hover again" aria-label="Ask Again"><span class="glyph again"></span></button>' +
@@ -67,7 +70,8 @@ const transcript = (() => {
   function same(a, b) {
     return a !== null && a.text === b.text && a.reasoning === b.reasoning && a.error === b.error && a.live === b.live &&
       a.details === b.details && a.line?.verb === b.line?.verb && a.line?.facts === b.line?.facts &&
-      a.line?.since === b.line?.since && sameAttachments(a, b);
+      a.line?.since === b.line?.since && sameAttachments(a, b) &&
+      JSON.stringify(a.tools) === JSON.stringify(b.tools) && JSON.stringify(a.permission) === JSON.stringify(b.permission);
   }
 
   const sameAttachments = (a, b) => a.images.length === b.images.length && a.images.every((image, index) => image === b.images[index]) &&
@@ -110,10 +114,71 @@ const transcript = (() => {
     error.hidden = message.error === null;
     element.classList.toggle('live', message.live);
     element.querySelector('.details').textContent = message.details;
+    drawTools(element, message);
+    drawPermission(element, message);
     element.querySelector('.actions').setAttribute('aria-hidden', message.live);
     if (!message.live) estimate(element, message.text, replyText(message.line !== null, message.error !== null));
     view.later = later;
     view.pace.to({text: message.text, reasoning: message.reasoning}, message.live);
+  }
+
+  // Lagoon: the agent's tool calls, each a row that opens to what it gave back.
+  const toolWords = {
+    read: 'Read', glob: 'Listed files', grep: 'Searched files', webfetch: 'Read page', websearch: 'Searched the web',
+    edit: 'Edited', write: 'Wrote', shell: 'Ran', question: 'Asked'
+  };
+
+  function toolSummary(tool) {
+    let input = {};
+    try { input = JSON.parse(tool.input || '{}'); } catch (error) { input = {}; }
+    const subject = input.url ?? input.query ?? input.command ?? input.path ?? input.filePath ?? input.pattern ?? '';
+    return String(subject);
+  }
+
+  function drawTools(element, message) {
+    const box = element.querySelector('.tools');
+    const tools = message.tools ?? [];
+    box.hidden = tools.length === 0;
+    const open = new Set([...box.querySelectorAll('details[open]')].map(details => details.dataset.id));
+    box.replaceChildren(...tools.map(tool => {
+      const details = document.createElement('details');
+      details.className = `tool ${tool.status}`;
+      details.dataset.id = tool.id;
+      details.open = open.has(tool.id);
+      const summary = document.createElement('summary');
+      const verb = Object.assign(document.createElement('span'), {className: 'tool-verb', textContent: toolWords[tool.name] ?? tool.name});
+      const subject = Object.assign(document.createElement('span'), {className: 'tool-subject', textContent: toolSummary(tool)});
+      const state = Object.assign(document.createElement('span'), {className: 'tool-state',
+        textContent: tool.status === 'running' ? '…' : tool.status === 'failed' ? 'Failed' : ''});
+      summary.append(verb, subject, state);
+      const output = Object.assign(document.createElement('pre'), {textContent: tool.output || '(nothing)'});
+      details.append(summary, output);
+      return details;
+    }));
+  }
+
+  // Lagoon: what the agent asks before a tool acts, with the answers.
+  function drawPermission(element, message) {
+    const box = element.querySelector('.permission');
+    const ask = message.permission;
+    box.hidden = !ask;
+    if (!ask) return box.replaceChildren();
+    if (box.dataset.id === ask.id) return;
+    box.dataset.id = ask.id;
+    const title = Object.assign(document.createElement('p'), {className: 'permission-title', textContent: ask.title});
+    const detail = Object.assign(document.createElement('p'), {className: 'permission-detail', textContent: ask.detail});
+    const parts = [title, detail];
+    if (ask.patch) parts.push(Object.assign(document.createElement('pre'), {className: 'permission-patch', textContent: ask.patch}));
+    const buttons = document.createElement('div');
+    buttons.className = 'permission-buttons';
+    for (const [decision, label] of [['once', 'Allow Once'], ['always', 'Always Allow'], ['reject', 'Deny']]) {
+      const button = Object.assign(document.createElement('button'), {type: 'button', textContent: label});
+      button.className = `answer ${decision}`;
+      button.dataset.decision = decision;
+      buttons.append(button);
+    }
+    parts.push(buttons);
+    box.replaceChildren(...parts);
   }
 
   // What shows of a reply's texts, as page.paced lets them out: its Markdown, which the page
@@ -223,6 +288,10 @@ const transcript = (() => {
     const button = event.target.closest('button');
     const view = button && views.get(button.closest('article').dataset.id);
     if (!view) return;
+    if (button.classList.contains('answer')) {
+      button.closest('.permission').querySelectorAll('button').forEach(other => other.disabled = true);
+      return page.post({permission: button.dataset.decision});
+    }
     if (button.classList.contains('copy-reply')) page.copy(button, view.message.text);
     else if (button.classList.contains('copy-code')) page.copy(button, button.closest('figure').querySelector('code').textContent);
     else if (button.classList.contains('again')) page.post({askAgain: true});

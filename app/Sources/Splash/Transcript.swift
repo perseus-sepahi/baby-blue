@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): tool calls and permission questions go to the page.
 import SwiftUI
 import WebKit
 
@@ -10,6 +11,8 @@ import WebKit
 final class Transcript {
     /// What Ask Again asks of the app.
     var askAgain: () -> Void = {}
+    /// The answer to the agent's question (Lagoon).
+    var answer: (AgentClient.Decision) -> Void = { _ in }
 
     let page: WebPage
     private let images: ChatImages
@@ -26,6 +29,9 @@ final class Transcript {
                        schemes: [ChatImages.scheme: images])
         page.receive = { [weak self] message in
             if message["askAgain"] != nil { self?.askAgain() }
+            if let decision = (message["permission"] as? String).flatMap(AgentClient.Decision.init(rawValue:)) {
+                self?.answer(decision)
+            }
         }
         page.didLoad = { [weak self] in
             guard let self, let shown else { return }
@@ -138,6 +144,16 @@ struct TranscriptMessage: Encodable, Equatable {
     let live: Bool
     /// The model that answered, how fast, and whether it was stopped.
     let details: String
+    /// The agent's tool calls, and what it asks before one acts (Lagoon).
+    let tools: [ToolCall]
+    let permission: Permission?
+
+    struct Permission: Encodable, Equatable {
+        let id: String
+        let title: String
+        let detail: String
+        let patch: String?
+    }
 
     init(_ message: ChatMessage, live: ChatStore.Live?, asleep: Bool, name: (String) -> String) {
         id = message.id
@@ -145,17 +161,19 @@ struct TranscriptMessage: Encodable, Equatable {
         text = message.text
         reasoning = message.reasoning
         images = (message.attachments ?? []).filter { $0.kind == .image }
-        documents = (message.attachments ?? []).filter { $0.kind == .pdf }.map { Document(name: $0.name ?? "PDF", details: $0.details) }
+        documents = (message.attachments ?? []).filter { $0.kind != .image }.map { Document(name: $0.name ?? "PDF", details: $0.details) }
         error = message.error
         line = message.role == .assistant ? ReplyLine(message, live: live, asleep: asleep) : nil
         self.live = live != nil
+        tools = message.tools ?? []
+        permission = live?.permission.map(Permission.init)
         details = [message.model.map(name), message.tokensPerSecond.map { "\(Format.whole($0)) tok/s" },
                    message.stopped == true ? "Stopped" : nil]
             .compactMap { $0 }.joined(separator: " · ")
     }
 
     private enum CodingKeys: CodingKey {
-        case id, role, text, reasoning, images, documents, error, line, live, details
+        case id, role, text, reasoning, images, documents, error, line, live, details, tools, permission
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -170,6 +188,8 @@ struct TranscriptMessage: Encodable, Equatable {
         try container.encode(line, forKey: .line)
         try container.encode(live, forKey: .live)
         try container.encode(details, forKey: .details)
+        try container.encode(tools, forKey: .tools)
+        try container.encode(permission, forKey: .permission)
     }
 }
 

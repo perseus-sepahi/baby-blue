@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): the app's name and its own folders come from Brand.
 import SwiftUI
 
 /// The menu bar item's panel, in Splash's own style: what runs, with its totals while it serves,
@@ -21,9 +22,9 @@ struct MenuBarPanel: View {
                 VStack(alignment: .leading, spacing: 1) {
                     // At its end, as the Server button cuts the model's name.
                     Text(model.map(state.displayName(of:)) ?? "No model running")
-                        .font(.headline)
+                        .font(Zoom.headline)
                         .truncationMode(.tail)
-                    if model != nil { Text(state.serverStatus.phrase).font(.callout).foregroundStyle(.secondary) }
+                    if model != nil { Text(state.serverStatus.phrase).font(Zoom.callout).foregroundStyle(.secondary) }
                 }
                 .lineLimit(1)
             }
@@ -31,14 +32,14 @@ struct MenuBarPanel: View {
             .padding(.vertical, 8)
             // While warming, why the start can take long.
             if let note = state.serverStatus.note {
-                Text(note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(note).font(Zoom.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 10).padding(.bottom, 6)
             }
             if server.phase == .ready {
                 totals(server.activity)
             }
             if let download = state.downloadStatus {
-                Text(download).font(.callout).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.bottom, 6)
+                Text(download).font(Zoom.callout).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.bottom, 6)
             }
             Divider().padding(.horizontal, 8).padding(.vertical, 4)
             PanelRow(title: "Open Server") { show(.server) }
@@ -94,7 +95,7 @@ struct MenuBarPanel: View {
             if server.running || !state.installed.isEmpty {
                 Divider().padding(.horizontal, 8).padding(.vertical, 4)
             }
-            PanelRow(title: "Quit Splash", shortcut: "⌘Q") { NSApp.terminate(nil) }
+            PanelRow(title: "Quit \(Brand.name)", shortcut: "⌘Q") { NSApp.terminate(nil) }
         }
         .padding(6)
         .frame(width: 300)
@@ -165,13 +166,13 @@ private struct PanelLabel: View {
             if let shortcut { Text(shortcut).foregroundStyle(.secondary) }
             if let open {
                 Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
+                    .font(Zoom.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .rotationEffect(.degrees(open ? 90 : 0))
                     .accessibilityHidden(true)
             }
             if check {
-                Image(systemName: "checkmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                Image(systemName: "checkmark").font(.system(size: Zoom.scaled(12), weight: .semibold)).foregroundStyle(.secondary)
             }
         }
         .padding(.leading, indent ? 22 : 10)

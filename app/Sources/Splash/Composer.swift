@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): the app's name and its own folders come from Brand; documents attach through the agent
 import AppKit
 import PDFKit
 import SwiftUI
@@ -190,6 +191,37 @@ final class Draft {
         }
     }
 
+    /// Attaches the documents at `urls` as their text (`DocumentText`), converted and kept away from
+    /// the main thread, in the order they were attached; one that can't be read says so (Lagoon).
+    func attach(documents urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        let draft = startAttaching(urls.count)
+        let files = files
+        let reading = Task.detached(priority: .userInitiated) {
+            urls.map { url -> (URL, Result<Attachment, Error>) in
+                do {
+                    let text = try DocumentText.text(of: url)
+                    let attachment = Attachment(kind: .document, type: "text/markdown", bytes: text.utf8.count, name: url.lastPathComponent)
+                    guard attachment.write(Data(text.utf8), in: files) else { throw DocumentText.Failure(errorDescription: "“\(url.lastPathComponent)” couldn’t be kept") }
+                    return (url, .success(attachment))
+                } catch {
+                    return (url, .failure(error))
+                }
+            }
+        }
+        let previous = lastAttachment
+        lastAttachment = Task {
+            await previous?.value
+            let read = await reading.value
+            update(draft) { draft in
+                draft.attachments += read.compactMap { try? $0.1.get() }
+                draft.attaching -= urls.count
+                let failed = read.compactMap { if case .failure(let error) = $0.1 { error.localizedDescription } else { nil } }
+                if let first = failed.first { draft.notice = failed.count == 1 ? first : "\(failed.count) documents couldn’t be read" }
+            }
+        }
+    }
+
     /// Counts `count` attachments under way in the open chat's draft, and names the draft, which
     /// they join once kept, in whichever chat it is by then (`update`).
     private func startAttaching(_ count: Int) -> UUID {
@@ -312,6 +344,8 @@ struct Composer: View {
 
     var body: some View {
         let images = state.server.acceptsImages
+        // Documents go as text through the agent, for any model (Lagoon).
+        let documents = state.agent.available
         let held = state.chats.sendingFirstMessage
         VStack(alignment: .leading, spacing: 10) {
             if let notice = draft.notice {
@@ -321,30 +355,35 @@ struct Composer: View {
                 } icon: {
                     Image(systemName: "exclamationmark.triangle.fill").symbolRenderingMode(.multicolor)
                 }
-                .font(.system(size: 12))
+                .font(.system(size: Zoom.scaled(12)))
             }
             if !draft.attachments.isEmpty {
                 Attachments(draft: draft, held: held)
             }
             ComposerField(text: $draft.text, chat: state.chats.selection, focusRequests: draft.focusRequests,
                           yields: state.terminalShows, held: held,
-                          placeholder: "Message Splash", submit: state.sendDraft, cancel: stop, acceptsImages: images && !held,
-                          attach: { draft.attach($0, unreadable: $1) }, attachPDFs: { draft.attach(pdfs: $0) })
+                          placeholder: "Message \(Brand.name)", submit: state.sendDraft, cancel: stop, acceptsImages: images && !held,
+                          attach: { draft.attach($0, unreadable: $1) }, attachPDFs: { draft.attach(pdfs: $0) },
+                          acceptsDocuments: documents && !held, attachDocuments: { draft.attach(documents: $0) },
+                          workIn: { state.workIn($0) }, zoom: state.zoom)
                 .alignmentGuide(.composerPlain) { $0[.top] - Self.inset }
             // As the server's stage changes them (`MainView`), a control that goes goes at once, and
             // one that comes fades in once those beside it have moved, as a row of a page does: as
             // a switch began, the model's words slid over Attach Images fading out.
             HStack(spacing: 6) {
-                // Only for a model that sees images and reads PDFs.
-                if images {
+                // For a model that sees images and reads PDFs, or, through the agent, documents
+                // for any model (Lagoon).
+                if images || documents {
                     Button { if !held { picking = true } } label: { Image(systemName: "plus") }
                         .foregroundStyle(.secondary)
-                        .help("Attach Images or PDFs")
-                        .accessibilityLabel("Attach Images or PDFs")
+                        .help(images ? "Attach Images, PDFs or Documents" : "Attach Documents")
+                        .accessibilityLabel(images ? "Attach Images, PDFs or Documents" : "Attach Documents")
                         .transition(Motion.comingAndGoing)
                 }
                 EngineSlot()
                 Spacer(minLength: 12)
+                FolderMenu()
+                ModeMenu()
                 if state.showsContext {
                     ContextRing(usage: state.contextUsage)
                         .transition(Motion.comingAndGoing)
@@ -355,7 +394,7 @@ struct Composer: View {
                 // apart from the composer, ahead of it.
                 Button { if streaming { state.chats.stop() } else { state.sendDraft() } } label: {
                     Image(systemName: streaming ? "stop.fill" : "arrow.up")
-                        .font(.system(size: streaming ? 10 : 13, weight: streaming ? .bold : .semibold))
+                        .font(.system(size: Zoom.scaled(streaming ? 10 : 13), weight: streaming ? .bold : .semibold))
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(InkCircle())
@@ -383,13 +422,19 @@ struct Composer: View {
         .transaction(value: Contents(text: draft.text, attachments: draft.attachments.map(\.id), notice: draft.notice)) {
             $0.animation = nil
         }
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.image, .pdf], allowsMultipleSelection: true) { result in
+        .fileImporter(isPresented: $picking, allowedContentTypes: (images ? [.image] : []) + (documents ? DocumentText.types : [.pdf]),
+                      allowsMultipleSelection: true) { result in
             let urls = (try? result.get()) ?? []
-            let pdfs = urls.filter { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .pdf) == true }
-            let files = urls.filter { !pdfs.contains($0) }
+            let isImage = { (url: URL) in UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true }
+            let isPDF = { (url: URL) in UTType(filenameExtension: url.pathExtension)?.conforms(to: .pdf) == true }
+            // Through the agent, PDFs and other documents go as their text; images as themselves.
+            let pdfs = documents ? [] : urls.filter(isPDF)
+            let texts = documents ? urls.filter { !isImage($0) } : []
+            let files = urls.filter(isImage)
             let images = files.compactMap(NSImage.init(contentsOf:))
             draft.attach(images, unreadable: files.count - images.count)
             draft.attach(pdfs: pdfs)
+            draft.attach(documents: texts)
         }
         // The ring counts the next prompt as it is written.
         .onChange(of: state.contextRequest, initial: true) { _, request in
@@ -519,7 +564,7 @@ private struct EngineSlot: View {
                     Text(words).foregroundStyle(.secondary).contentTransition(.identity)
                     Text("Open Server").foregroundStyle(.tint)
                 }
-                .font(.callout)
+                .font(Zoom.callout)
                 .lineLimit(1)
             }
             .help("Open Server (⌘1)")
@@ -539,7 +584,7 @@ private struct EngineSlot: View {
                     Text(words).foregroundStyle(.secondary).contentTransition(.identity)
                     MenuChevron()
                 }
-                .font(.callout)
+                .font(Zoom.callout)
                 .lineLimit(1)
                 // At its end, as the Server button cuts the model's name.
                 .truncationMode(.tail)
@@ -585,7 +630,7 @@ private struct EffortMenu: View {
                     Text(Self.title(chosen))
                     MenuChevron()
                 }
-                .font(.callout)
+                .font(Zoom.callout)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .padding(.horizontal, 8)
@@ -626,7 +671,7 @@ private struct Attachments: View {
                 ForEach(Array(draft.attachments.enumerated()), id: \.element.id) { index, attachment in
                     ZStack(alignment: .topTrailing) {
                         Group {
-                            if attachment.kind == .pdf {
+                            if attachment.kind != .image {
                                 document(attachment)
                             } else if let image = draft.thumbnails[attachment.id] {
                                 Image(nsImage: image)
@@ -644,7 +689,7 @@ private struct Attachments: View {
                         }
                         .buttonStyle(.borderless)
                         .offset(x: 6, y: -6)
-                        .accessibilityLabel(attachment.kind == .pdf ? "Remove PDF" : "Remove Image")
+                        .accessibilityLabel(attachment.kind == .image ? "Remove Image" : attachment.kind == .pdf ? "Remove PDF" : "Remove Document")
                     }
                 }
             }
@@ -660,11 +705,11 @@ extension Attachments {
     private func document(_ attachment: Attachment) -> some View {
         let over = AppState.attachmentProblem([attachment], vision: true, limits: state.server.limits) != nil
         return HStack(spacing: 8) {
-            Image(systemName: "doc.text").font(.system(size: 22, weight: .light)).foregroundStyle(.secondary)
+            Image(systemName: "doc.text").font(.system(size: Zoom.scaled(22), weight: .light)).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 2) {
-                Text(attachment.name ?? "PDF").font(.callout).lineLimit(1).truncationMode(.middle)
+                Text(attachment.name ?? "PDF").font(Zoom.callout).lineLimit(1).truncationMode(.middle)
                 Text(attachment.details)
-                    .font(.caption)
+                    .font(Zoom.caption)
                     .foregroundStyle(over ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
             }
         }
@@ -697,6 +742,13 @@ private struct ComposerField: NSViewRepresentable {
     /// Takes images, and how many of those chosen could not be read.
     let attach: ([NSImage], Int) -> Void
     let attachPDFs: ([URL]) -> Void
+    /// Whether it takes documents, as their text, and what attaches them (Lagoon).
+    var acceptsDocuments = false
+    var attachDocuments: ([URL]) -> Void = { _ in }
+    /// What a folder dropped on it does: the model works in it (Lagoon).
+    var workIn: (URL) -> Void = { _ in }
+    /// How large its text is (Lagoon, `Zoom`).
+    var zoom: Double = 1
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -717,7 +769,7 @@ private struct ComposerField: NSViewRepresentable {
         view.delegate = context.coordinator
         view.coordinator = context.coordinator
         view.placeholder = placeholder
-        view.font = .systemFont(ofSize: 15)
+        view.font = .systemFont(ofSize: CGFloat(15 * zoom))
         view.textColor = .labelColor
         view.drawsBackground = false
         view.isRichText = false
@@ -747,6 +799,15 @@ private struct ComposerField: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.field = self
         guard let view = scroll.documentView as? MessageTextView else { return }
+        // The zoom, for what is typed and what is there (Lagoon).
+        let size = CGFloat(15 * zoom)
+        if view.font?.pointSize != size {
+            let font = NSFont.systemFont(ofSize: size)
+            view.font = font
+            view.typingAttributes[.font] = font
+            if let storage = view.textStorage { storage.addAttribute(.font, value: font, range: NSRange(location: 0, length: storage.length)) }
+            view.needsDisplay = true
+        }
         // Only a change made elsewhere, as sending the message clears it, or another chat's
         // draft goes to the view: the view's own edits are in `text` already, and what the input
         // method composes is in the view alone until it is committed. Another chat's draft goes
@@ -873,6 +934,27 @@ private final class MessageTextView: NSTextView {
     /// or, with none, its images; false when it holds none.
     private func attach(from pasteboard: NSPasteboard) -> Bool {
         guard holdsAttachments(pasteboard) else { return false }
+        // Through the agent, files other than images go as documents, and a folder is where it
+        // works (Lagoon).
+        if coordinator?.field.acceptsDocuments == true,
+           var urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
+            let isFolder = { (url: URL) in (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
+            if let folder = urls.first(where: isFolder) {
+                coordinator?.field.workIn(folder)
+                urls.removeAll(where: isFolder)
+                if urls.isEmpty { return true }
+            }
+            let isImage = { (url: URL) in UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true }
+            let documents = urls.filter { !isImage($0) && DocumentText.reads($0) }
+            if !documents.isEmpty { coordinator?.field.attachDocuments(documents) }
+            let imageFiles = urls.filter(isImage)
+            guard !imageFiles.isEmpty else { return !documents.isEmpty }
+            if coordinator?.field.acceptsImages == true {
+                let images = imageFiles.compactMap(NSImage.init(contentsOf:))
+                coordinator?.field.attach(images, imageFiles.count - images.count)
+            }
+            return true
+        }
         let pdfs = (pasteboard.readObjects(forClasses: [NSURL.self], options: Self.pdfFiles) as? [URL]) ?? []
         // A file comes with a picture of itself, which is no image to attach.
         let files = pasteboard.canReadObject(forClasses: [NSURL.self], options: Self.files)
@@ -891,6 +973,8 @@ private final class MessageTextView: NSTextView {
     /// Told by their types alone: Paste's menu item and every move of a drag ask, so nothing is
     /// read until they are attached.
     private func holdsAttachments(_ pasteboard: NSPasteboard) -> Bool {
+        if coordinator?.field.acceptsDocuments == true,
+           pasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) { return true }
         guard coordinator?.field.acceptsImages == true else { return false }
         if pasteboard.canReadObject(forClasses: [NSURL.self], options: Self.files) { return true }
         return pasteboard.string(forType: .string) == nil && pasteboard.canReadObject(forClasses: [NSImage.self])

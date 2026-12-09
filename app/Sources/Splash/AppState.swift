@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): chats go through the agent (AgentService); the app's name and its own folders come from Brand; documents pass the attachment checks
 import AppKit
 import Foundation
 import Observation
@@ -16,8 +17,8 @@ final class AppState {
         let logs: URL
         let chats: URL
 
-        static let user = Folders(logs: URL.libraryDirectory.appending(path: "Logs/Splash"),
-                                  chats: URL.applicationSupportDirectory.appending(path: "Splash/Chats"))
+        static let user = Folders(logs: URL.libraryDirectory.appending(path: "Logs/\(Brand.folder)"),
+                                  chats: URL.applicationSupportDirectory.appending(path: "\(Brand.folder)/Chats"))
     }
 
     /// Why the app cannot run models here.
@@ -36,6 +37,34 @@ final class AppState {
     let installer: Installer
     let catalog: Catalog
     let chats: ChatStore
+    /// OpenCode, which chats go through (Lagoon); one set later, as a test's, is the chats' too.
+    var agent: AgentService {
+        didSet { chats.agent = agent }
+    }
+    /// Where the web search key is kept (Lagoon).
+    let searchKeychain: Keychain
+    /// The projects, and the one open (Lagoon).
+    let projects: ProjectStore
+    /// The connectors, MCP servers (Lagoon).
+    let connectors: ConnectorStore
+    /// The skills installed (Lagoon).
+    let skills: SkillStore
+    /// Where the instructions for every chat are kept (Lagoon).
+    let instructionsFile: URL
+    /// This Mac's memory in GB, which a test sets (Lagoon).
+    @ObservationIgnored var memory = Catalog.memory
+    /// Whether the first launch welcomes the user (`Welcome`): the app's does, a test's doesn't; and
+    /// whether the welcome shows now (Lagoon).
+    @ObservationIgnored var offersWelcome = false
+    var showsWelcome = false
+    /// How large the Chat's words are (`Zoom`), kept between launches (Lagoon).
+    var zoom: Double = 1 {
+        didSet {
+            defaults.set(zoom, forKey: Zoom.key)
+            transcript.page.zoom = zoom
+            ZoomLevel.shared.factor = zoom
+        }
+    }
     /// The count of the next prompt, which the composer's ring shows.
     let chatContext = ChatContext()
     /// The message being written in each chat, kept while the window shows something else.
@@ -116,10 +145,36 @@ final class AppState {
         modelFiles = Self.keptModelFiles(defaults)
         drawer = Drawer(shell: shell)
         chats = ChatStore(folder: folders.chats)
+        let agent = AgentService(folder: folders.chats.deletingLastPathComponent(), log: folders.logs.appending(path: "agent.log"),
+                                 readsLoginPath: true)
+        let searchKeychain = Keychain(service: keychain.service, account: "Web search key")
+        agent.search = (defaults.string(forKey: "webSearchProvider")).flatMap(WebSearchProvider.init(rawValue:)) ?? .tavily
+        agent.searchKey = try? searchKeychain.read()
+        self.agent = agent
+        self.searchKeychain = searchKeychain
+        chats.agent = agent
+        projects = ProjectStore(folder: folders.chats.deletingLastPathComponent().appending(path: "Projects"), defaults: defaults)
+        chats.openProject = { [projects] in projects.open == Project.generalID ? nil : projects.open }
+        let connectors = ConnectorStore(file: folders.chats.deletingLastPathComponent().appending(path: "Connectors.json"),
+                                        keychainService: keychain.service)
+        self.connectors = connectors
+        let base = folders.chats.deletingLastPathComponent()
+        let skills = SkillStore(folder: base.appending(path: "Skills", directoryHint: .isDirectory))
+        self.skills = skills
+        instructionsFile = base.appending(path: "Instructions.md")
+        agent.connectors = { [connectors] in connectors.configured() }
+        agent.skillsFolder = skills.folder
+        agent.instructionsFile = instructionsFile
+        chats.place = { [projects, connectors, skills] conversation in
+            var place = projects.place(of: conversation.project)
+            let project = projects.project(conversation.project)
+            place.rules = connectors.rules(using: Set(project.connectors ?? [])) + skills.rules(using: Set(project.skills ?? []))
+            return place
+        }
         draft = Draft(files: chats.attachments, kept: chats.drafts) { [chats] in chats.selection }
         server = Server(runtime: runtime, log: folders.logs.appending(path: "server.log"), defaults: defaults)
         installer = Installer(runtime: runtime, log: folders.logs.appending(path: "install.log"), defaults: defaults)
-        catalog = Catalog(contentsOf: runtime.suggestedModels)
+        catalog = Catalog(contentsOf: runtime.suggestedModels).leading(Brand.defaultModel)
         transcript = Transcript(runtime: runtime, attachments: chats.attachments)
         installer.installed = { [weak self] in self?.didInstall($0) }
         installer.changed = { [weak self] in self?.refresh() }
@@ -136,6 +191,10 @@ final class AppState {
             self?.retry()
             self?.draft.focus()
         }
+        transcript.answer = { [weak self] decision in self?.chats.answer(decision) }
+        zoom = Zoom.kept(defaults)
+        transcript.page.zoom = zoom
+        ZoomLevel.shared.factor = zoom
         readKey()
         refresh()
     }
@@ -256,18 +315,25 @@ final class AppState {
         // The shell's Hugging Face settings, read beside the checks, for all the app runs after them.
         let shellSettings = Task { await Runtime.readShellSettings(drawer.shell()) }
         if let reason = await runtime.unsupportedReason() {
-            blocker = Blocker(title: "This Mac Can’t Run Splash", symbol: "exclamationmark.triangle", message: reason)
+            blocker = Blocker(title: "This Mac Can’t Run \(Brand.name)", symbol: "exclamationmark.triangle", message: reason)
+            return
+        }
+        // Lagoon runs on Macs with the memory its default model and the agent need.
+        if memory < Brand.minimumMemory {
+            blocker = Blocker(title: "This Mac Can’t Run \(Brand.name)", symbol: "exclamationmark.triangle",
+                              message: "\(Brand.name) needs a Mac with \(Brand.minimumMemory) GB of memory or more. This one has \(memory) GB.")
             return
         }
         if Self.mustMoveToApplications(Bundle.main.bundleURL) {
-            blocker = Blocker(title: "Move Splash to Applications", symbol: "externaldrive",
-                              message: "Splash can’t run from the disk image. Drag it to your Applications folder, then open it from there.")
+            blocker = Blocker(title: "Move \(Brand.name) to Applications", symbol: "externaldrive",
+                              message: "\(Brand.name) can’t run from the disk image. Drag it to your Applications folder, then open it from there.")
             return
         }
         runtime.shellSettings.set(await shellSettings.value)
+        showsWelcome = offersWelcome && !defaults.bool(forKey: Self.welcomedKey)
         // Every program of the runtime refuses a data folder it can't keep its data in.
         if let problem = runtime.dataProblem {
-            blocker = Blocker(title: "Splash Can’t Use Its Data Folder", symbol: "folder.badge.questionmark", message: problem)
+            blocker = Blocker(title: "\(Brand.name) Can’t Use Its Data Folder", symbol: "folder.badge.questionmark", message: problem)
             return
         }
         // The drafts of chats gone since, deleted by another copy of the app, go, unless a chat
@@ -278,8 +344,8 @@ final class AppState {
         // the window shows the models, so that it lists from the first only those it offers.
         let served = Task { await runtime.families() }
         await listed()
-        await installer.stopLeftover { self.launchWait = "Stopping the download Splash left running…" }
-        await server.stopLeftover { self.launchWait = "Stopping the model Splash left running…" }
+        await installer.stopLeftover { self.launchWait = "Stopping the download \(Brand.name) left running…" }
+        await server.stopLeftover { self.launchWait = "Stopping the model \(Brand.name) left running…" }
         families = await served.value
         launchWait = nil
         installCached()
@@ -454,6 +520,7 @@ final class AppState {
         // A deletion cut short would leave files no one uses: the quit waits for it.
         if installer.work != .removal { installer.cancel() }
         server.stop()
+        agent.stop()
         cachedInstaller?.stop(SIGINT, killAfter: .seconds(5))
     }
 
@@ -509,6 +576,9 @@ final class AppState {
     /// again (`ChatClient.prompt`); nil when they can go, or the model doesn't say its limits.
     nonisolated static func attachmentProblem(_ attachments: [Attachment], earlier: [Attachment] = [], vision: Bool,
                                               limits: Server.Limits?) -> String? {
+        // Documents are text, which every model reads (Lagoon).
+        let attachments = attachments.filter { $0.kind != .document }
+        let earlier = earlier.filter { $0.kind != .document }
         guard !attachments.isEmpty else { return nil }
         let pdfs = attachments.filter { $0.kind == .pdf }
         guard vision else { return pdfs.isEmpty ? "This model can’t see images" : "This model can’t read PDFs" }
@@ -574,6 +644,26 @@ final class AppState {
         draft.forget(ids)
     }
 
+    /// The chats of project `id` (Lagoon).
+    func chats(in id: UUID) -> [Conversation] {
+        chats.conversations.filter { ($0.project ?? Project.generalID) == id }
+    }
+
+    /// Opens project `id`: a chat of another project that was open gives way to a new chat (Lagoon).
+    func openProject(_ id: UUID) {
+        projects.open = id
+        if let open = chats.current, (open.project ?? Project.generalID) != id { newChat() }
+    }
+
+    /// Deletes project `id` and its chats; the folder Lagoon kept for it goes to the Trash, and a
+    /// folder of the user's stays (Lagoon).
+    func deleteProject(_ id: UUID) {
+        guard id != Project.generalID else { return }
+        delete(Set(chats(in: id).map(\.id)))
+        projects.delete(id)
+        if chats.current == nil { newChat() }
+    }
+
     /// Sends the draft to the running model. The composer gives the message up as it shows in its
     /// conversation (`ChatStore.send`): at once in an open one, and in a new chat, which has none,
     /// once the server has taken it and the chat opens. Until then the composer holds a new chat's
@@ -597,6 +687,9 @@ final class AppState {
         guard let target else { return }
         chats.retry(with: target) { [weak self] refused in self?.draft.restore(refused) }
     }
+
+    /// What a chat goes to now, for the agent's own requests (Lagoon).
+    var chatTarget: ChatTarget? { target }
 
     private var target: ChatTarget? {
         guard server.phase == .ready, let model = server.model else { return nil }

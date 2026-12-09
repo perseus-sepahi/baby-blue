@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): replies come from the agent (AgentService) where there is one, with tool calls and questions; document attachments
 import Foundation
 import Observation
 
@@ -26,16 +27,21 @@ struct ChatMessage: Codable, Identifiable, Equatable, Sendable {
     var error: String?
     /// Whether the user, or a switch of models, stopped the answer.
     var stopped: Bool?
+    /// The agent's tool calls on the way to the answer, in the order made (Lagoon).
+    var tools: [ToolCall]?
+    /// The user's message OpenCode took for the turn the answer ends, by which it is undone (Lagoon).
+    var turn: String?
 
     /// Whether the answer holds nothing to send back to the model.
-    var isEmpty: Bool { text.isEmpty && reasoning.isEmpty }
+    var isEmpty: Bool { text.isEmpty && reasoning.isEmpty && (tools ?? []).isEmpty }
 }
 
 /// A file the user attached to a message: an image, PNG or JPEG, or a PDF. It is kept as a file of
 /// its own in the attachments folder (`ChatStore.attachments`), not inside its conversation's file,
 /// and read as a request or the transcript needs it.
 struct Attachment: Codable, Identifiable, Equatable, Sendable {
-    enum Kind: String, Codable, Sendable { case image, pdf }
+    /// A document is the text of one, which the app converted (Lagoon, `DocumentText`).
+    enum Kind: String, Codable, Sendable { case image, pdf, document }
 
     var id = UUID()
     var kind: Kind
@@ -51,6 +57,7 @@ struct Attachment: Codable, Identifiable, Equatable, Sendable {
         let suffix = switch type {
         case "image/png": "png"
         case "application/pdf": "pdf"
+        case "text/markdown": "md"
         default: "jpg"
         }
         return "\(id.uuidString).\(suffix)"
@@ -81,6 +88,10 @@ struct Conversation: Codable, Identifiable, Equatable {
     var messages: [ChatMessage] = []
     /// When it was pinned to the top of the list; nil where it is not.
     var pinned: Date?
+    /// The project it is in; nil for General (Lagoon).
+    var project: UUID?
+    /// How its agent works: a chat, or code in its project's folder; nil for a chat (Lagoon).
+    var mode: ChatMode?
 
     /// The files its attachments are kept in, by name in the attachments' folder
     /// (`ChatStore.attachments`).
@@ -110,6 +121,8 @@ final class ChatStore {
         let asked: Date
         var thinking: Date?
         var read: Double?
+        /// What the agent asks before a tool acts, until it is answered (Lagoon).
+        var permission: PermissionRequest?
     }
 
     /// The reply that streams as it stands, apart from the conversations, which hold it empty until
@@ -148,6 +161,15 @@ final class ChatStore {
     }
 
     private(set) var conversations: [Conversation] = []
+    /// The agent replies come through where it has one (Lagoon); the server's chat completions
+    /// otherwise.
+    @ObservationIgnored var agent: AgentService?
+    /// The project a new chat joins, and the folder and instructions a chat's agent works with
+    /// (Lagoon).
+    @ObservationIgnored var openProject: () -> UUID? = { nil }
+    /// The mode a new chat starts in (Lagoon).
+    var newMode = ChatMode.chat
+    @ObservationIgnored var place: (Conversation) -> AgentPlace? = { _ in nil }
     /// The open conversation; nil is a new one, kept once the server takes its first message.
     var selection: UUID?
     private(set) var reply: Reply?
@@ -275,6 +297,7 @@ final class ChatStore {
         let removed = deleted.map { file($0.id) }
             + deleted.flatMap(\.attachmentFiles).map { attachments.appending(path: $0) }
         conversations.removeAll { ids.contains($0.id) }
+        agent?.forget(ids)
         files.async { removed.forEach { try? FileManager.default.removeItem(at: $0) } }
         if let selection, ids.contains(selection) { self.selection = nil }
     }
@@ -321,7 +344,7 @@ final class ChatStore {
               refused: @escaping (Refused) -> Void = { _ in }, shown: @escaping () -> Void = {}) {
         guard streaming == nil else { return }
         let open = current
-        var conversation = open ?? Conversation()
+        var conversation = open ?? Conversation(project: openProject(), mode: newMode == .chat ? nil : newMode)
         if conversation.title.isEmpty { conversation.title = Self.firstLine(text, attachments: attachments) }
         conversation.messages.append(ChatMessage(role: .user, text: text, attachments: attachments.isEmpty ? nil : attachments))
         stream(conversation, new: open == nil, to: server, shown: shown) { reason in
@@ -373,6 +396,37 @@ final class ChatStore {
         }
     }
 
+    /// The mode of the open conversation, or of a new chat (Lagoon).
+    var mode: ChatMode { current.map { $0.mode ?? .chat } ?? newMode }
+
+    /// Sets the mode of the open conversation, from its next message, or of a new chat (Lagoon).
+    func setMode(_ mode: ChatMode) {
+        guard let id = selection, let index = conversations.firstIndex(where: { $0.id == id }) else {
+            newMode = mode
+            return
+        }
+        conversations[index].mode = mode == .chat ? nil : mode
+        write(conversations[index])
+    }
+
+    /// Takes the last exchange, its message and answer, out of conversation `id`, as undoing its
+    /// turn does (Lagoon).
+    func dropLastExchange(of id: UUID) {
+        guard streaming == nil, let index = conversations.firstIndex(where: { $0.id == id }) else { return }
+        var messages = conversations[index].messages
+        if messages.last?.role == .assistant { messages.removeLast() }
+        if messages.last?.role == .user { messages.removeLast() }
+        conversations[index].messages = messages
+        write(conversations[index])
+    }
+
+    /// Answers what the agent asks in the reply under way (Lagoon).
+    func answer(_ decision: AgentClient.Decision) {
+        guard let reply, let request = reply.live.permission else { return }
+        reply.live.permission = nil
+        agent?.answer(request, decision)
+    }
+
     /// Stops the reply; what it said so far stays.
     func stop() {
         replying?.cancel()
@@ -410,12 +464,19 @@ final class ChatStore {
         let reply = Reply(answer, in: conversation.id)
         self.reply = reply
         let files = attachments
+        let agent = agent?.available == true ? agent : nil
+        let place = agent == nil ? nil : self.place(conversation)
         replying = Task { [weak self] in
             var drawn = ContinuousClock.now
             var thinking: Date?
             var read: Double?
             do {
-                let deltas = try await ChatClient.reply(to: history, with: server, files: files)
+                let deltas = if let agent {
+                    try await agent.reply(to: conversation.id, history: history, with: server, files: files,
+                                          again: previous != nil, place: place, mode: conversation.mode ?? .chat)
+                } else {
+                    try await ChatClient.reply(to: history, with: server, files: files)
+                }
                 // The server has taken the request: a message is its chat's, unless stopped by then.
                 if previous == nil, !Task.isCancelled { self?.keep() }
                 for try await delta in deltas {
@@ -433,13 +494,28 @@ final class ChatStore {
                     answer.tokensPerSecond = delta.tokensPerSecond ?? answer.tokensPerSecond
                     answer.reasoningTokens = delta.reasoningTokens ?? answer.reasoningTokens
                     read = delta.read ?? read
+                    // The agent's tool calls and questions show at once.
+                    var now = false
+                    switch delta.update {
+                    case .tool(let call)?:
+                        var tools = answer.tools ?? []
+                        if let index = tools.firstIndex(where: { $0.id == call.id }) { tools[index] = call } else { tools.append(call) }
+                        answer.tools = tools
+                        now = true
+                    case .permission(let request)?:
+                        reply.live.permission = request
+                        now = true
+                    case .turn(let id)?:
+                        answer.turn = id
+                    case nil: break
+                    }
                     // Asked for no limit, a reply runs to the end of the context.
                     if delta.cut { answer.error = "The reply reached the end of the model’s context." }
                     // An answer asked again is its chat's once it says something.
                     if !answer.isEmpty { self?.keep() }
                     // A redraw per token would be wasted work: the page lets out what comes at an
                     // even pace (page.js).
-                    if ContinuousClock.now - drawn > .milliseconds(50) {
+                    if now || ContinuousClock.now - drawn > .milliseconds(50) {
                         drawn = .now
                         reply.live.read = read
                         reply.message = answer
@@ -557,6 +633,8 @@ enum ChatClient {
         var read: Double?
         /// The tokens the model's thinking took, once the reply ends.
         var reasoningTokens: Int?
+        /// A tool call or a question of the agent's (Lagoon).
+        var update: AgentUpdate?
     }
 
     enum Event: Equatable {
@@ -711,11 +789,16 @@ enum ChatClient {
                     return switch attachment.kind {
                     case .image: ["type": "image_url", "image_url": ["url": url]]
                     case .pdf: ["type": "file", "file": ["filename": attachment.name ?? "document.pdf", "file_data": url]]
+                    case .document: ["type": "text", "text": String(decoding: data, as: UTF8.self)]
                     }
                 }
                 return ["role": "user", "content": parts + [["type": "text", "text": message.text]]]
             case .user where !attachments.isEmpty:
-                let note = unseen(attachments)
+                // Documents go as their text; images and PDFs the model can't take, as a note.
+                let documents = attachments.filter { $0.kind == .document }
+                    .compactMap { try? String(contentsOf: files.appending(path: $0.file), encoding: .utf8) }
+                let others = attachments.filter { $0.kind != .document }
+                let note = ((others.isEmpty ? [] : [unseen(others)]) + documents).joined(separator: "\n\n")
                 return ["role": "user", "content": message.text.isEmpty ? note : "\(note)\n\n\(message.text)"]
             case .user:
                 return ["role": "user", "content": message.text]

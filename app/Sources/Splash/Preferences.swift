@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): the app's name and its own folders come from Brand.
 import Foundation
 import Security
 import SystemConfiguration
@@ -567,7 +568,7 @@ extension LaunchOption {
                 ? "Any website open in a browser can use the model. Set an API key to require one." : nil }),
         LaunchOption(
             flag: "--api-key", title: "API key",
-            help: "A key every request but the chat page’s must carry. Splash’s own chat and coding agents send it.",
+            help: "A key every request but the chat page’s must carry. \(Brand.name)’s own chat and coding agents send it.",
             section: .network, kind: .secret),
         LaunchOption(
             flag: "--no-webui", title: "Browser chat page",
@@ -861,7 +862,7 @@ enum ContextLength {
 /// Where the API key is kept: an item of the login Keychain.
 struct Keychain: Sendable {
     /// The app's own.
-    static let app = Keychain(service: "Splash")
+    static let app = Keychain(service: Brand.keychainService)
 
     let service: String
     var account = "API key"

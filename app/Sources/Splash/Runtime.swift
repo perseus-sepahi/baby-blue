@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): the app's name and its own folders come from Brand.
 import CryptoKit
 import Foundation
 import Synchronization
@@ -74,7 +75,7 @@ struct Runtime: Sendable {
     var dataProblem: String? {
         guard let value = environment["SPLASH_DATA_DIR"], !value.isEmpty, Self.dataDirectory(value) == nil
         else { return nil }
-        return "SPLASH_DATA_DIR must be an absolute path, not “\(value)”. Set it to one, or leave it out, and open Splash again."
+        return "SPLASH_DATA_DIR must be an absolute path, not “\(value)”. Set it to one, or leave it out, and open \(Brand.name) again."
     }
 
     /// The command line of `splash ARGUMENTS`.

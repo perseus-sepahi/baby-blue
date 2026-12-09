@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): the app's name and its own folders come from Brand.
 import Darwin
 import Foundation
 import Observation
@@ -297,7 +298,7 @@ final class Server {
                 exited: { [weak self] in self?.exited($0) }
             )
         } catch {
-            phase = .failed("Splash couldn’t start it: \(error.localizedDescription)")
+            phase = .failed("\(Brand.name) couldn’t start it: \(error.localizedDescription)")
             return
         }
         let pid = child!.pid
@@ -409,11 +410,11 @@ final class Server {
         case ("port", _):
             return portTaken(port)
         case ("upgrade", _):
-            return "Splash is being updated. Wait for the update to finish, then start it again."
+            return "\(Brand.name) is being updated. Wait for the update to finish, then start it again."
         case ("install", _):
-            return "Splash couldn’t prepare its files: \(failure.message)"
+            return "\(Brand.name) couldn’t prepare its files: \(failure.message)"
         case ("model", _):
-            return "Splash can’t serve this model: \(failure.message)"
+            return "\(Brand.name) can’t serve this model: \(failure.message)"
         case ("internal", _):
             return "It stopped: \(failure.message). The log has the details."
         case ("configuration", _):

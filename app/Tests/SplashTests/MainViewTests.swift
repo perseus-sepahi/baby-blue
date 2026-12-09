@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): test windows open unseen (orderFrontUnseen).
 import AppKit
 import Foundation
 import SwiftUI
@@ -36,7 +37,7 @@ struct MainViewTests {
         }.environment(state)))
         window.setContentSize(CGSize(width: 800, height: 600))
         window.setFrameOrigin(NSPoint(x: -30000, y: -30000))
-        window.orderFrontRegardless()
+        window.orderFrontUnseen()
         defer { window.orderOut(nil) }
         func field(in view: NSView) -> NSTextField? {
             (view as? NSTextField).flatMap { $0.isEditable ? $0 : nil } ?? view.subviews.lazy.compactMap(field).first
