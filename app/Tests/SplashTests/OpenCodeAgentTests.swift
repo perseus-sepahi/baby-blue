@@ -113,7 +113,7 @@ struct OpenCodeAgentTests {
                     asked = request
                     service.answer(request, .once)
                 }
-            case .turn?, nil: break
+            case .turn?, .work?, nil: break
             }
         }
         #expect(text == "Here is the answer.")
@@ -221,6 +221,36 @@ struct LiveAgentTests {
         #expect(asked.contains { $0.action == "webfetch" })
         #expect(tools.contains { $0.name == "webfetch" && $0.status == .done })
         #expect(text.contains("Example Domain"))
+    }
+
+    // The turn says what the model's server does for it once a second, the tokens counted up.
+    @Test(.enabled(if: environment["LAGOON_LIVE_OPENCODE"] != nil && environment["LAGOON_LIVE_MODEL"] != nil))
+    func theRealAgentSaysWhatItDoesAsItWorks() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "live-work-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let service = AgentService(folder: folder, log: folder.appending(path: "agent.log"),
+                                   command: [Self.environment["LAGOON_LIVE_OPENCODE"]!])
+        defer { service.stop() }
+        let target = ChatTarget(url: URL(string: "http://127.0.0.1:\(Self.environment["LAGOON_LIVE_PORT"] ?? "8000")")!,
+                                model: Self.environment["LAGOON_LIVE_MODEL"]!, acceptsImages: true, effort: "", context: 65536)
+        let question = "Write a 300-word story about a lagoon at dawn."
+        let deltas = try await service.reply(to: UUID(), history: [ChatMessage(role: .user, text: question)],
+                                             with: target, files: folder, again: false)
+        var works: [AgentWork] = [], text = "", speed: Double?
+        for try await delta in deltas {
+            text += delta.text
+            speed = delta.tokensPerSecond ?? speed
+            if case .work(let work)? = delta.update { works.append(work) }
+        }
+        print("LIVE work:", works.map { "\($0.stage) \($0.tokens) \($0.speed.map { Int($0) } ?? 0)" }, "reply speed:", speed ?? 0)
+        // The reply's speed, as the turn measured it, near what it said as it wrote.
+        let said = works.compactMap(\.speed).suffix(3)
+        #expect(abs((speed ?? 0) - said.reduce(0, +) / Double(max(said.count, 1))) < 80)
+        #expect(works.contains { $0.stage == .writing && $0.tokens > 0 })
+        #expect(works.contains { ($0.speed ?? 0) > 50 })
+        // Counted up, never down.
+        #expect(zip(works, works.dropFirst()).allSatisfy { $0.tokens <= $1.tokens })
+        #expect(text.count > 500)
     }
 
     @Test(.enabled(if: environment["LAGOON_LIVE_OPENCODE"] != nil && environment["LAGOON_LIVE_MODEL"] != nil))

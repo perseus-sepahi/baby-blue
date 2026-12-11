@@ -1,4 +1,4 @@
-// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): messages carry tools and permission.
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): messages carry tools, permission and the working line.
 import AppKit
 import Foundation
 import SwiftUI
@@ -32,7 +32,7 @@ struct TranscriptTests {
         let messages = try #require(json["messages"] as? [[String: Any]])
         #expect(messages.map { $0["role"] as? String } == ["user", "assistant", "user", "assistant"])
         // Every key there, null for none.
-        #expect(messages.allSatisfy { Set($0.keys) == ["id", "role", "text", "reasoning", "images", "documents", "error", "line", "live", "details", "tools", "permission"] })
+        #expect(messages.allSatisfy { Set($0.keys) == ["id", "role", "text", "reasoning", "images", "documents", "error", "line", "work", "live", "details", "tools", "permission"] })
         // Images as the addresses the page loads them from, which the app serves; PDFs as their
         // chips say them.
         #expect(messages[0]["images"] as? [String] == ["chat-image://\(conversation.messages[0].id.uuidString)/0"])
@@ -335,6 +335,85 @@ struct TranscriptTests {
         _ = try await webView.callAsyncJavaScript("document.querySelector('.reply .toggle').click(); document.querySelector('.reply .toggle').click()",
                                                   contentWorld: .page)
         #expect(try await text() == thought)
+    }
+
+    // Lagoon: an agent's reply says under it what it does while it works, and nothing once it ends.
+    @Test func anAgentsReplyShowsWhatItDoesUnderItWhileItWorks() async throws {
+        let (transcript, webView, window) = try await shownPage()
+        defer { window.orderOut(nil) }
+        var reply = ChatMessage(role: .assistant, text: "I'll look.")
+        reply.tools = [ToolCall(id: "1", name: "shell", input: "{\"command\":\"ls\"}")]
+        let page = TranscriptPage(Conversation(messages: [ChatMessage(role: .user, text: "Look."), reply]),
+                                  askAgain: .init(enabled: false, help: ""), name: { $0 })
+        var live = ChatStore.Live(asked: .now - 3)
+        live.agent = true
+        live.work = AgentWork(stage: .idle, tokens: 1_234)
+        transcript.show(page, reply: TranscriptMessage(reply, live: live, asleep: false, name: { $0 }))
+        func working() async throws -> String {
+            try await webView.callAsyncJavaScript("""
+                const line = document.querySelector('.reply .working');
+                return line.hidden ? 'hidden' : line.textContent
+                """, contentWorld: .page) as? String ?? ""
+        }
+        // What it does, the tokens written, and the seconds the page counts.
+        let shown = try await settled(working) { $0.hasPrefix("Running a command") && $0.hasSuffix("s") }
+        // The seconds since it was asked, 3 at least; more where the page is slow to show.
+        let seconds = shown.firstMatch(of: /· (\d+)s$/).flatMap { Int($0.output.1) } ?? 0
+        #expect(shown.hasPrefix("Running a command· 1.2K tokens · ") && seconds >= 3)
+        // As the model writes: its speed.
+        live.work = AgentWork(stage: .writing, tokens: 1_500, speed: 228.4)
+        live.latest = .writing
+        reply.tools = [ToolCall(id: "1", name: "shell", input: "{}", status: .done)]
+        transcript.show(page, reply: TranscriptMessage(reply, live: live, asleep: false, name: { $0 }))
+        #expect(try await settled(working) { $0.hasPrefix("Writing") }.hasPrefix("Writing· 1.5K tokens · 228 tok/s · "))
+        // Once the reply ends, nothing.
+        transcript.show(page, reply: TranscriptMessage(reply, live: nil, asleep: false, name: { $0 }))
+        #expect(try await settled(working) { $0 == "hidden" } == "hidden")
+    }
+
+    // Lagoon: a reply's speaker button asks the app to read it, which the page then marks.
+    @Test func theSpeakerButtonAsksToReadAndTheReplyShowsItIsRead() async throws {
+        let (transcript, webView, window) = try await shownPage()
+        defer { window.orderOut(nil) }
+        let reply = ChatMessage(role: .assistant, text: "Read me.")
+        let page = TranscriptPage(Conversation(messages: [ChatMessage(role: .user, text: "Hi"), reply]),
+                                  askAgain: .init(enabled: true, help: ""), name: { $0 })
+        var asked: [UUID] = []
+        transcript.speak = { asked.append($0) }
+        transcript.show(page, reply: nil)
+        _ = try await settled({
+            try await webView.callAsyncJavaScript("return document.querySelectorAll('.reply .speak').length", contentWorld: .page) as? Int ?? 0
+        }) { $0 == 1 }
+        _ = try await webView.callAsyncJavaScript("document.querySelector('.reply .speak').click()", contentWorld: .page)
+        _ = try await settled({ asked }) { !$0.isEmpty }
+        #expect(asked == [reply.id])
+        transcript.showSpeaking(reply.id)
+        func state() async throws -> String {
+            try await webView.callAsyncJavaScript("""
+                const reply = document.querySelector('.reply');
+                return reply.classList.contains('speaking') + ' ' + reply.querySelector('.speak').title
+                """, contentWorld: .page) as? String ?? ""
+        }
+        #expect(try await settled(state) { $0.hasPrefix("true") } == "true Stop Reading")
+        // Until it is heard, its button breathes.
+        transcript.showSpeaking(reply.id, preparing: true)
+        func preparing() async throws -> Bool {
+            try await webView.callAsyncJavaScript("return document.querySelector('.reply').classList.contains('preparing')", contentWorld: .page) as? Bool ?? false
+        }
+        #expect(try await settled(preparing) { $0 })
+        transcript.showSpeaking(reply.id)
+        #expect(try await settled(preparing) { !$0 } == false)
+        // The pointer over the button has the voice load, once in a while.
+        var warmed = 0
+        transcript.warmVoice = { warmed += 1 }
+        for _ in 0..<2 {
+            _ = try await webView.callAsyncJavaScript("document.querySelector('.reply .speak').dispatchEvent(new PointerEvent('pointerover', {bubbles: true}))", contentWorld: .page)
+        }
+        _ = try await settled({ warmed }) { $0 > 0 }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(warmed == 1)
+        transcript.showSpeaking(nil)
+        #expect(try await settled(state) { $0.hasPrefix("false") } == "false Read Aloud")
     }
 
     @Test func aThoughtFoldsFromItsLatestLinesAsTheAnswerStarts() async throws {
@@ -862,6 +941,71 @@ struct TranscriptPictures {
         }
     }
 
+    // Lagoon: a reply read aloud, its speaker button a stop button, and one that isn't.
+    @Test func whileAReplyIsReadAloud() async throws {
+        try Showcase.requireScripts()
+        let transcript = Transcript(runtime: Showcase.runtime, attachments: Showcase.attachments)
+        transcript.page.load()
+        Snapshot.drawsOffScreen(try #require(transcript.page.webView))
+        while !transcript.page.loaded { try await Task.sleep(for: .milliseconds(20)) }
+        let first = ChatMessage(role: .assistant, text: "Rivers carry salts from rocks into the sea, and the sun takes the water back.",
+                                model: "a/Big-GGUF:Q4", tokensPerSecond: 231)
+        let last = ChatMessage(role: .assistant, text: "About 35 grams in every litre, on average.", model: "a/Big-GGUF:Q4", tokensPerSecond: 228)
+        let conversation = Conversation(messages: [ChatMessage(role: .user, text: "Why is the sea salty?"), first,
+                                                   ChatMessage(role: .user, text: "How salty?"), last])
+        let page = TranscriptPage(conversation, askAgain: .init(enabled: true, help: "Ask Big Again"), name: { _ in "Big" })
+        for (name, speaking) in [("read-aloud", first.id), ("read-aloud-idle", nil)] {
+            await Snapshot.save("transcript-\(name)", size: CGSize(width: 860, height: 420),
+                                TranscriptView(transcript: transcript, page: page, reply: nil).background(.background)) { _ in
+                transcript.showSpeaking(speaking)
+                try? await Task.sleep(for: .seconds(0.5))
+            }
+        }
+    }
+
+    // Lagoon: math as equations, a reply like the one the user showed drawn as code.
+    @Test func mathShowsAsEquations() async throws {
+        try Showcase.requireScripts()
+        let transcript = Transcript(runtime: Showcase.runtime, attachments: Showcase.attachments)
+        transcript.page.load()
+        Snapshot.drawsOffScreen(try #require(transcript.page.webView))
+        while !transcript.page.loaded { try await Task.sleep(for: .milliseconds(20)) }
+        let reply = ChatMessage(role: .assistant, text: #"""
+            The **Navier–Stokes equations** describe how a viscous fluid moves: Newton's second law, $F = ma$, for a flowing fluid.
+
+            **Momentum:**
+
+            $$\rho\left(\frac{\partial \mathbf{u}}{\partial t} + \mathbf{u} \cdot \nabla \mathbf{u}\right) = -\nabla p + \mu \nabla^2 \mathbf{u} + \mathbf{f}$$
+
+            **Continuity (incompressibility):**
+
+            $$\nabla \cdot \mathbf{u} = 0$$
+
+            Here $\rho$ is the density, $\mathbf{u}$ the velocity, $p$ the pressure and $\mu$ the viscosity. For $5 you get a book on it.
+            """#, model: "a/Big-GGUF:Q4", tokensPerSecond: 203)
+        let conversation = Conversation(messages: [ChatMessage(role: .user, text: "Explain the Navier-Stokes equations"), reply])
+        let page = TranscriptPage(conversation, askAgain: .init(enabled: true, help: "Ask Big Again"), name: { _ in "Big" })
+        await Snapshot.save("transcript-math", size: CGSize(width: 860, height: 640),
+                            TranscriptView(transcript: transcript, page: page, reply: nil).background(.background)) { _ in
+            try? await Task.sleep(for: .seconds(0.8))
+        }
+    }
+
+    static func agentReply(_ text: String, running: Bool) -> ChatMessage {
+        var reply = ChatMessage(role: .assistant, text: text, model: "a/Big-GGUF:Q4")
+        reply.tools = [ToolCall(id: "1", name: "glob", input: "{\"pattern\":\"*\"}", output: "Sources/", status: .done),
+                       ToolCall(id: "2", name: "shell", input: "{\"command\":\"swift build\"}", status: running ? .running : .done)]
+        return reply
+    }
+
+    static func agentLive(_ work: AgentWork, latest: ChatStore.Live.Streamed? = nil) -> ChatStore.Live {
+        var live = ChatStore.Live(asked: .now - 14)
+        live.agent = true
+        live.work = work
+        live.latest = latest
+        return live
+    }
+
     @Test func whileAReplyStreams() async throws {
         try Showcase.requireScripts()
         let transcript = Transcript(runtime: Showcase.runtime, attachments: Showcase.attachments)
@@ -880,6 +1024,11 @@ struct TranscriptPictures {
             ("streaming", ChatMessage(role: .assistant, text: "Rivers carry salts from rocks into the sea.\n\n```python\nsalt = 35  # grams per litre\n",
                                       reasoning: thought, model: "a/Big-GGUF:Q4", thinkingTime: 5.4, reasoningTokens: 320),
              { .init(asked: .now - 9, thinking: .now - 7) }, false),
+            // Lagoon: an agent's reply, a tool running, then writing, with the line under it.
+            ("agent-working", Self.agentReply("I’ll look at the folder first.", running: true),
+             { Self.agentLive(AgentWork(stage: .idle, tokens: 1_840)) }, false),
+            ("agent-writing", Self.agentReply("I’ll look at the folder first.\n\nThere are three Swift files. The parser", running: false),
+             { Self.agentLive(AgentWork(stage: .writing, tokens: 2_412, speed: 231), latest: .writing) }, false),
         ]
         for (name, reply, live, asleep) in states {
             let conversation = Conversation(messages: [question, reply])

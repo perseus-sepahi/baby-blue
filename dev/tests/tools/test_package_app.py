@@ -95,6 +95,8 @@ class PackageAppTests(unittest.TestCase):
                 "LSMinimumSystemVersion": "26.4",
                 "LSApplicationCategoryType": "public.app-category.developer-tools",
                 "NSHighResolutionCapable": True,
+                "NSMicrophoneUsageDescription": "Lagoon listens only while you dictate or talk to it. "
+                "What you say stays on this Mac.",
                 "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
                 "NSHumanReadableCopyright": "Copyright © Inco AI. Lagoon changes © 2026 its contributors.",
                 "SUFeedURL": "https://raw.githubusercontent.com/perseus-sepahi/lagoon/"
@@ -376,7 +378,8 @@ class PackageAppTests(unittest.TestCase):
                 [*signed, f"{SPARKLE}/Versions/B/Autoupdate"],
                 [*signed, f"{SPARKLE}/Versions/B/Updater.app"],
                 [*signed, SPARKLE],
-                [*signed, "APP"],
+                # The app with its own entitlements: the microphone (Lagoon).
+                [*signed, "--entitlements", str(package_app.APP_ENTITLEMENTS), "APP"],
             ],
         )
 

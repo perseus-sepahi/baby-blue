@@ -8,6 +8,8 @@ struct AgentSettings: View {
         TabView {
             GeneralSettings()
                 .tabItem { Label("General", systemImage: "gearshape") }
+            VoiceSettings()
+                .tabItem { Label("Voice", systemImage: "speaker.wave.2") }
             InstructionsSettings()
                 .tabItem { Label("Instructions", systemImage: "text.quote") }
             SkillSettings()

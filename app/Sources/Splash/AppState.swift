@@ -72,6 +72,8 @@ final class AppState {
     /// The open conversation's page, kept while the window shows something else, so that the Chat
     /// shows again at once.
     let transcript: Transcript
+    /// Lagoon's voice: replies read aloud.
+    let voice: VoiceService
     /// Whether the Chat shows its sidebar, as the toolbar's button and ⌘B have it, from one launch
     /// to the next.
     var showsSidebar: Bool {
@@ -176,6 +178,8 @@ final class AppState {
         installer = Installer(runtime: runtime, log: folders.logs.appending(path: "install.log"), defaults: defaults)
         catalog = Catalog(contentsOf: runtime.suggestedModels).leading(Brand.defaultModel)
         transcript = Transcript(runtime: runtime, attachments: chats.attachments)
+        voice = VoiceService(folder: base.appending(path: "Voice", directoryHint: .isDirectory), defaults: defaults)
+        chats.voice = voice
         installer.installed = { [weak self] in self?.didInstall($0) }
         installer.changed = { [weak self] in self?.refresh() }
         // The last terminal closed, the drawer showing terminals closes too.
@@ -192,6 +196,15 @@ final class AppState {
             self?.draft.focus()
         }
         transcript.answer = { [weak self] decision in self?.chats.answer(decision) }
+        // A reply's speaker button reads it, or stops it; the page shows which is read.
+        transcript.speak = { [weak self] id in
+            guard let self else { return }
+            let reply = chats.reply.flatMap { $0.message.id == id ? $0.message : nil }
+            guard let message = reply ?? chats.current?.messages.first(where: { $0.id == id }) else { return }
+            voice.toggle(id, text: message.text)
+        }
+        voice.speakingChanged = { [weak self] id in self?.transcript.showSpeaking(id, preparing: self?.voice.preparing ?? false) }
+        transcript.warmVoice = { [weak self] in self?.voice.warm() }
         zoom = Zoom.kept(defaults)
         transcript.page.zoom = zoom
         ZoomLevel.shared.factor = zoom
@@ -674,6 +687,8 @@ final class AppState {
     /// opened meanwhile (`ChatStore.stream`).
     func sendDraft() {
         guard canSendDraft, let target else { return }
+        // A new message stops what was read aloud (Lagoon).
+        voice.stop()
         let message = draft.message, chat = chats.selection
         chats.send(message.text, attachments: message.attachments, to: target) { [weak self] refused in
             self?.draft.restore(refused)
@@ -682,9 +697,34 @@ final class AppState {
         }
     }
 
+    /// The mic button (Lagoon): dictation into the open chat's draft, after what it holds.
+    func toggleDictation() {
+        let kept = draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        voice.toggleDictation { [weak self] heard in
+            guard let self else { return }
+            draft.text = kept.isEmpty ? heard : heard.isEmpty ? kept : kept + " " + heard
+        }
+    }
+
+    /// The Talk button (Lagoon): a spoken conversation in the open chat, what is said sent as
+    /// messages.
+    func toggleTalk() {
+        voice.toggleTalk(VoiceService.TalkApp(
+            send: { [weak self] text in
+                guard let self else { return false }
+                draft.text = text
+                guard canSendDraft else { return false }
+                sendDraft()
+                return true
+            },
+            replying: { [weak self] in self?.chats.reply != nil },
+            asking: { [weak self] in self?.chats.reply?.live.permission?.id }))
+    }
+
     /// Asks the running model again for the open conversation's last answer.
     func retry() {
         guard let target else { return }
+        voice.stop()
         chats.retry(with: target) { [weak self] refused in self?.draft.restore(refused) }
     }
 

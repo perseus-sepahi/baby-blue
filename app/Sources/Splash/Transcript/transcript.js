@@ -1,4 +1,5 @@
-// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): tool calls and permission cards.
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): tool calls, permission cards and the line
+// that says what the agent does as it works.
 // The Chat's transcript: the open conversation as the app sends it (Transcript.swift). The app
 // calls page.setup once the page has loaded, show with the whole conversation when it changes, and
 // update with its last message alone, a reply as it streams or once it has ended; the page sends
@@ -37,9 +38,11 @@ const transcript = (() => {
     '<div class="tools"></div>' +
     '<div class="markdown"></div>' +
     '<div class="permission"></div>' +
+    '<div class="working" hidden><span class="pulse"></span><span class="verb"></span><span class="facts"></span></div>' +
     '<p class="error"><span class="glyph warning"></span><span class="message"></span></p>' +
     '<div class="actions"><button type="button" class="hover copy-reply" title="Copy" aria-label="Copy Reply">' + markdown.copyGlyphs +
-    '</button><button type="button" class="hover again" aria-label="Ask Again"><span class="glyph again"></span></button>' +
+    '</button><button type="button" class="hover speak" title="Read Aloud" aria-label="Read Aloud"><span class="glyph speak"></span></button>' +
+    '<button type="button" class="hover again" aria-label="Ask Again"><span class="glyph again"></span></button>' +
     '<span class="details"></span></div>';
 
   // Draws `message`; a reply's Markdown `later` where it is above a conversation's first screen.
@@ -70,7 +73,8 @@ const transcript = (() => {
   function same(a, b) {
     return a !== null && a.text === b.text && a.reasoning === b.reasoning && a.error === b.error && a.live === b.live &&
       a.details === b.details && a.line?.verb === b.line?.verb && a.line?.facts === b.line?.facts &&
-      a.line?.since === b.line?.since && sameAttachments(a, b) &&
+      a.line?.since === b.line?.since && a.work?.verb === b.work?.verb && a.work?.facts === b.work?.facts &&
+      a.work?.since === b.work?.since && sameAttachments(a, b) &&
       JSON.stringify(a.tools) === JSON.stringify(b.tools) && JSON.stringify(a.permission) === JSON.stringify(b.permission);
   }
 
@@ -116,6 +120,7 @@ const transcript = (() => {
     element.querySelector('.details').textContent = message.details;
     drawTools(element, message);
     drawPermission(element, message);
+    drawWork(element, message);
     element.querySelector('.actions').setAttribute('aria-hidden', message.live);
     if (!message.live) estimate(element, message.text, replyText(message.line !== null, message.error !== null));
     view.later = later;
@@ -223,6 +228,22 @@ const transcript = (() => {
     drawThought(view);
   }
 
+  // Lagoon: the line under an agent's reply while its turn runs, so that a turn that shows nothing
+  // new for a while still shows it works: a dot that breathes, what it does, the tokens the model
+  // has written and how fast, and the seconds since it was asked, which the page counts.
+  function drawWork(element, message) {
+    const line = element.querySelector('.working');
+    const work = message.live ? message.work : null;
+    line.hidden = work === null;
+    if (work === null) return page.count(line, null);
+    line.querySelector('.verb').textContent = work.verb;
+    const facts = line.querySelector('.facts');
+    page.count(line, work.since, seconds => {
+      const words = [work.facts, seconds].filter(Boolean).join(' · ');
+      facts.textContent = words ? `· ${words}` : '';
+    });
+  }
+
   // The thinking a line opens to, drawn while it shows: its latest lines or all of it, as the line
   // says. A thought folded keeps what it showed as it folds.
   function drawThought(view) {
@@ -276,6 +297,7 @@ const transcript = (() => {
       messages.replaceChildren(...elements);
     }
     markLast();
+    if (spoken.id) speaking(spoken);
     if (opened || added) follow.toLatest();
   }
 
@@ -295,11 +317,37 @@ const transcript = (() => {
     if (button.classList.contains('copy-reply')) page.copy(button, view.message.text);
     else if (button.classList.contains('copy-code')) page.copy(button, button.closest('figure').querySelector('code').textContent);
     else if (button.classList.contains('again')) page.post({askAgain: true});
+    else if (button.classList.contains('speak')) page.post({speak: view.message.id});
     else if (button.classList.contains('toggle')) {
       expanded.set(view.message.id, !button.closest('.line').classList.contains('open'));
       drawLine(view);
     }
   });
 
-  return {show, update};
+  // Lagoon: the pointer over a speaker button has the voice load, at most twice a minute, so
+  // that reading starts as it is clicked.
+  let warmed = 0;
+  messages.addEventListener('pointerover', event => {
+    if (!event.target.closest('button.speak') || Date.now() - warmed < 30000) return;
+    warmed = Date.now();
+    page.post({warmVoice: true});
+  });
+
+  // Lagoon: the reply read aloud, its speaker button a stop button while it is, pulsing until
+  // it is heard; none for a null id.
+  let spoken = {id: null, preparing: false};
+  function speaking(state) {
+    spoken = state || {id: null, preparing: false};
+    for (const [key, view] of views) {
+      const reading = key === spoken.id;
+      view.element.classList.toggle('speaking', reading);
+      view.element.classList.toggle('preparing', reading && spoken.preparing);
+      const button = view.element.querySelector('.speak');
+      if (!button) continue;
+      button.title = !reading ? 'Read Aloud' : spoken.preparing ? 'Getting Ready to Read (Click to Stop)' : 'Stop Reading';
+      button.setAttribute('aria-label', button.title);
+    }
+  }
+
+  return {show, update, speaking};
 })();

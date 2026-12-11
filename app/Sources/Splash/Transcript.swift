@@ -1,4 +1,4 @@
-// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): tool calls and permission questions go to the page.
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): tool calls, permission questions, what the agent does as it works and the reply read aloud go to the page.
 import SwiftUI
 import WebKit
 
@@ -13,6 +13,18 @@ final class Transcript {
     var askAgain: () -> Void = {}
     /// The answer to the agent's question (Lagoon).
     var answer: (AgentClient.Decision) -> Void = { _ in }
+    /// A reply's speaker button: read it aloud, or stop (Lagoon).
+    var speak: (UUID) -> Void = { _ in }
+    /// The pointer came over a speaker button: the voice loads, to start at once (Lagoon).
+    var warmVoice: () -> Void = {}
+    /// The reply being read aloud, and whether nothing of it is heard yet, which the page marks
+    /// (Lagoon).
+    private var speaking = Speaking(id: nil, preparing: false)
+
+    struct Speaking: Encodable, Equatable {
+        let id: UUID?
+        let preparing: Bool
+    }
 
     let page: WebPage
     private let images: ChatImages
@@ -25,18 +37,31 @@ final class Transcript {
     init(runtime: Runtime, attachments: URL) {
         images = ChatImages(folder: attachments)
         page = WebPage("transcript", in: "Transcript", runtime: runtime,
-                       glyphs: ["again": Glyph("arrow.clockwise", size: 12), "document": Glyph("doc.text", size: 20, weight: .light)],
+                       glyphs: ["again": Glyph("arrow.clockwise", size: 12), "document": Glyph("doc.text", size: 20, weight: .light),
+                                "speak": Glyph("speaker.wave.2", size: 12), "speaking": Glyph("stop.circle", size: 12)],
                        schemes: [ChatImages.scheme: images])
         page.receive = { [weak self] message in
             if message["askAgain"] != nil { self?.askAgain() }
             if let decision = (message["permission"] as? String).flatMap(AgentClient.Decision.init(rawValue:)) {
                 self?.answer(decision)
             }
+            if let id = (message["speak"] as? String).flatMap(UUID.init(uuidString:)) { self?.speak(id) }
+            if message["warmVoice"] != nil { self?.warmVoice() }
         }
         page.didLoad = { [weak self] in
             guard let self, let shown else { return }
             page.call("transcript.show(JSON.parse(json))", with: shown.streaming(reply))
+            page.call("transcript.speaking(JSON.parse(json))", with: speaking)
         }
+    }
+
+    /// Marks `id` as the reply being read aloud, none for nil, `preparing` while nothing of it is
+    /// heard yet (Lagoon).
+    func showSpeaking(_ id: UUID?, preparing: Bool = false) {
+        let now = Speaking(id: id, preparing: id != nil && preparing)
+        guard now != speaking else { return }
+        speaking = now
+        page.call("transcript.speaking(JSON.parse(json))", with: now)
     }
 
     /// Shows `conversation` and `reply`, the reply that streams in it where it is its last
@@ -140,6 +165,8 @@ struct TranscriptMessage: Encodable, Equatable {
     let error: String?
     /// The line over a reply, if it has one.
     let line: ReplyLine?
+    /// The line under an agent's reply while it works (Lagoon).
+    let work: ReplyLine?
     /// Whether the reply streams.
     let live: Bool
     /// The model that answered, how fast, and whether it was stopped.
@@ -164,6 +191,7 @@ struct TranscriptMessage: Encodable, Equatable {
         documents = (message.attachments ?? []).filter { $0.kind != .image }.map { Document(name: $0.name ?? "PDF", details: $0.details) }
         error = message.error
         line = message.role == .assistant ? ReplyLine(message, live: live, asleep: asleep) : nil
+        work = message.role == .assistant ? ReplyLine(working: message, live: live, asleep: asleep) : nil
         self.live = live != nil
         tools = message.tools ?? []
         permission = live?.permission.map(Permission.init)
@@ -173,7 +201,7 @@ struct TranscriptMessage: Encodable, Equatable {
     }
 
     private enum CodingKeys: CodingKey {
-        case id, role, text, reasoning, images, documents, error, line, live, details, tools, permission
+        case id, role, text, reasoning, images, documents, error, line, work, live, details, tools, permission
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -186,6 +214,7 @@ struct TranscriptMessage: Encodable, Equatable {
         try container.encode(documents, forKey: .documents)
         try container.encode(error, forKey: .error)
         try container.encode(line, forKey: .line)
+        try container.encode(work, forKey: .work)
         try container.encode(live, forKey: .live)
         try container.encode(details, forKey: .details)
         try container.encode(tools, forKey: .tools)
@@ -222,6 +251,8 @@ extension ReplyLine {
     init?(_ message: ChatMessage, live: ChatStore.Live?, asleep: Bool) {
         // Once the answer comes, the line says what the thinking took.
         let waiting = message.text.isEmpty ? live : nil
+        // An agent's reply says what it does under it (`init(working:)`): over it, its thinking alone.
+        if live?.agent == true, message.reasoning.isEmpty { return nil }
         if let live = waiting, message.reasoning.isEmpty {
             // After the idle release, the model loads again before it reads.
             verb = asleep ? "Loading into memory" : "Reading"
@@ -230,7 +261,7 @@ extension ReplyLine {
         } else if let started = waiting?.thinking {
             verb = "Thinking"
             facts = nil
-            since = started
+            since = waiting?.agent == true ? nil : started
         } else if !message.reasoning.isEmpty {
             verb = "Thinking"
             let facts = [message.reasoningTokens.map { "\(Format.count($0)) tokens" }, message.thinkingTime.map(Format.seconds)]
@@ -239,6 +270,69 @@ extension ReplyLine {
             since = nil
         } else {
             return nil
+        }
+    }
+}
+
+extension ReplyLine {
+    /// The line under an agent's reply while its turn runs (Lagoon), so that a turn that shows
+    /// nothing new for a while still shows it works: what it does now, as the model's server and
+    /// the agent say, the tokens the model has written in the turn and how fast it writes now, and
+    /// the seconds since it was asked, which the page counts. Nil for a reply that doesn't stream,
+    /// or while a question waits on the user, whose card asks instead.
+    init?(working message: ChatMessage, live: ChatStore.Live?, asleep: Bool) {
+        guard let live, live.agent, live.permission == nil else { return nil }
+        let tool = message.tools?.last { $0.status == .running }
+        let work = live.work
+        switch work?.stage {
+        case .waiting(let why)?:
+            verb = why
+        case .reading?:
+            verb = "Reading"
+        case .writing?:
+            // A tool call the model writes yet, as an edit's change.
+            if let tool, tool.input.isEmpty { verb = Self.preparing(tool.name) }
+            else { verb = live.latest == .writing ? "Writing" : "Thinking" }
+        case .idle?, nil:
+            if let tool, !tool.input.isEmpty { verb = Self.running(tool.name) }
+            else if let tool { verb = Self.preparing(tool.name) }
+            else { verb = asleep ? "Loading into memory" : "Working" }
+        }
+        // While it reads, how far; else the tokens written in the turn, and while it writes, how fast.
+        var figures: [String] = []
+        if case .reading(let read, let total)? = work?.stage {
+            if total > 0 { figures.append("\(Format.count(read)) of \(Format.count(total)) tokens") }
+        } else if let work, work.tokens > 0 {
+            figures.append("\(Format.count(work.tokens)) tokens")
+        }
+        if let speed = work?.speed, work?.stage == .writing { figures.append("\(Format.whole(speed)) tok/s") }
+        facts = figures.isEmpty ? nil : figures.joined(separator: " · ")
+        since = live.asked
+    }
+
+    /// What the agent does as `tool`, as OpenCode names it, runs.
+    static func running(_ tool: String) -> String {
+        switch tool {
+        case "read": "Reading a file"
+        case "glob", "list": "Listing files"
+        case "grep": "Searching files"
+        case "webfetch": "Reading a web page"
+        case "websearch": "Searching the web"
+        case "edit": "Editing a file"
+        case "write": "Writing a file"
+        case "shell": "Running a command"
+        case "skill": "Using a skill"
+        case "question": "Asking"
+        default: "Using \(tool)"
+        }
+    }
+
+    /// What the model does as it writes a call of `tool`.
+    static func preparing(_ tool: String) -> String {
+        switch tool {
+        case "edit", "write": "Writing the change"
+        case "shell": "Writing a command"
+        default: "Preparing a tool call"
         }
     }
 }

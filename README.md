@@ -22,6 +22,15 @@ agent. It is a fork of Splash's desktop app, free and open source under the Apac
   addresses), for every chat or per project.
 - **Images**, with a model that sees them.
 - **Instructions for every chat**, a light or dark look, and zoom (⌘+ / ⌘−).
+- **A working line** under every reply: what the model or agent is doing now, its tokens and its
+  speed, so a long turn never looks stalled.
+
+New since 0.8.4, in the next release:
+
+- **Voice**, all on your Mac: replies read aloud with neural voices (eight of Kokoro's best,
+  American and British, women and men, each to try in Settings › Voice), dictation (⇧⌘D) and
+  **Talk**, a spoken conversation that listens, answers aloud and listens again.
+- **Math as equations**: LaTeX in replies (`$…$`, `$$…$$`, `\(…\)`, `\[…\]`) is typeset by KaTeX.
 
 Every tool asks before it acts, except reading and searching what you gave it. The default model
 is [Qwen4-35B-A3B-Uncensored](https://huggingface.co/OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF)
@@ -46,7 +55,9 @@ key) and a folder to work in.
 The model runs on your Mac. Nothing you type leaves it unless you let the model use the web (a
 page it reads, or your search provider) or a connector that reaches out. Lagoon runs OpenCode with
 its telemetry, update checks and model lists turned off, in folders of its own. Your keys and
-connector secrets stay in your Keychain.
+connector secrets stay in your Keychain. Voice models download once from Hugging Face, after you
+agree, each file checked against its pinned hash; what Lagoon reads aloud and what you say to it
+never leave your Mac and are never saved.
 
 ## Build from source
 
@@ -66,6 +77,11 @@ and [docs/](docs/).
   desktop app Lagoon grew from (Apache License 2.0). Every file Lagoon changed says so.
 - [OpenCode](https://github.com/anomalyco/opencode) (MIT), [Sparkle](https://sparkle-project.org)
   (MIT) and [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) (MIT).
+- [FluidAudio](https://github.com/FluidInference/FluidAudio) (Apache License 2.0) for voice, with
+  [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache License 2.0),
+  [Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) (CC-BY-4.0, NVIDIA)
+  and [Silero VAD](https://github.com/snakers4/silero-vad) (MIT), which download on first use; and
+  [KaTeX](https://katex.org) (MIT) for math.
 
 Lagoon is licensed under the Apache License 2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE). The
 app's Acknowledgements window lists every license it ships.

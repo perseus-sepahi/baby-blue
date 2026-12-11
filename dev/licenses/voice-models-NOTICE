@@ -1,0 +1,14 @@
+Lagoon's voice models are not part of the app. They download the first time a voice is used,
+each file pinned and checked (app/Sources/Splash/Voice/voice-models.json), and keep their own
+licenses:
+
+- Kokoro-82M, by hexgrad, and its voices: Apache License 2.0.
+  https://huggingface.co/hexgrad/Kokoro-82M
+- Its Core ML conversion for the Neural Engine, by FluidInference: Apache License 2.0.
+  https://huggingface.co/FluidInference/kokoro-82m-coreml
+- Parakeet TDT 0.6B v2, by NVIDIA, which hears English: Creative Commons Attribution 4.0
+  (CC-BY-4.0). https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2
+  Its Core ML conversion by FluidInference: CC-BY-4.0.
+  https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml
+- Silero VAD, by Silero Team, which tells speech from silence in Talk: MIT.
+  Its Core ML conversion by FluidInference: MIT. https://huggingface.co/FluidInference/silero-vad-coreml

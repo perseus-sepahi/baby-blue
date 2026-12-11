@@ -360,6 +360,10 @@ struct Composer: View {
             if !draft.attachments.isEmpty {
                 Attachments(draft: draft, held: held)
             }
+            // Lagoon: a spoken conversation takes the message box's place.
+            if state.voice.talking {
+                TalkBar()
+            } else {
             ComposerField(text: $draft.text, chat: state.chats.selection, focusRequests: draft.focusRequests,
                           yields: state.terminalShows, held: held,
                           placeholder: "Message \(Brand.name)", submit: state.sendDraft, cancel: stop, acceptsImages: images && !held,
@@ -367,6 +371,7 @@ struct Composer: View {
                           acceptsDocuments: documents && !held, attachDocuments: { draft.attach(documents: $0) },
                           workIn: { state.workIn($0) }, zoom: state.zoom)
                 .alignmentGuide(.composerPlain) { $0[.top] - Self.inset }
+            }
             // As the server's stage changes them (`MainView`), a control that goes goes at once, and
             // one that comes fades in once those beside it have moved, as a row of a page does: as
             // a switch began, the model's words slid over Attach Images fading out.
@@ -389,6 +394,9 @@ struct Composer: View {
                         .transition(Motion.comingAndGoing)
                 }
                 EffortMenu()
+                // Lagoon: dictation, and Talk.
+                DictationButton()
+                TalkButton()
                 // Send turns into Stop at once, as a control's title changes, or as the composer moves
                 // with a new chat's first message: on an animation of its own, the button moved
                 // apart from the composer, ahead of it.

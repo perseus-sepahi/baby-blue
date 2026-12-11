@@ -123,6 +123,15 @@ final class ChatStore {
         var read: Double?
         /// What the agent asks before a tool acts, until it is answered (Lagoon).
         var permission: PermissionRequest?
+        /// Whether the agent answers, which says what it does as it works, by `work` and `latest`
+        /// (Lagoon).
+        var agent = false
+        /// What the model's server does for the turn, as it last said.
+        var work: AgentWork?
+        /// What the model streamed last.
+        var latest: Streamed?
+
+        enum Streamed: Equatable { case thinking, writing }
     }
 
     /// The reply that streams as it stands, apart from the conversations, which hold it empty until
@@ -170,8 +179,13 @@ final class ChatStore {
     /// The mode a new chat starts in (Lagoon).
     var newMode = ChatMode.chat
     @ObservationIgnored var place: (Conversation) -> AgentPlace? = { _ in nil }
+    /// What reads replies aloud as they stream (Lagoon).
+    @ObservationIgnored var voice: VoiceService?
     /// The open conversation; nil is a new one, kept once the server takes its first message.
-    var selection: UUID?
+    var selection: UUID? {
+        // Another chat opened: what was read stops (Lagoon).
+        didSet { if selection != oldValue { voice?.chatChanged() } }
+    }
     private(set) var reply: Reply?
     private var pending: Pending?
 
@@ -462,9 +476,11 @@ final class ChatStore {
         pending = Pending(conversation: conversation, ask: new ? .first : previous == nil ? .later : .again, shown: shown)
         if !new { shown() }
         let reply = Reply(answer, in: conversation.id)
-        self.reply = reply
         let files = attachments
         let agent = agent?.available == true ? agent : nil
+        reply.live.agent = agent != nil
+        self.reply = reply
+        voice?.replyStarted(answer.id)
         let place = agent == nil ? nil : self.place(conversation)
         replying = Task { [weak self] in
             var drawn = ContinuousClock.now
@@ -489,8 +505,12 @@ final class ChatStore {
                     if !delta.text.isEmpty, answer.text.isEmpty, let thinking {
                         answer.thinkingTime = Date.now.timeIntervalSince(thinking)
                     }
+                    // What it streams now, said as it changes, not at each token.
+                    let streamed: Live.Streamed? = !delta.text.isEmpty ? .writing : !delta.reasoning.isEmpty ? .thinking : nil
+                    if let streamed, reply.live.latest != streamed { reply.live.latest = streamed }
                     answer.reasoning += delta.reasoning
                     answer.text += delta.text
+                    if !delta.text.isEmpty { self?.voice?.replyText(answer.id, delta.text) }
                     answer.tokensPerSecond = delta.tokensPerSecond ?? answer.tokensPerSecond
                     answer.reasoningTokens = delta.reasoningTokens ?? answer.reasoningTokens
                     read = delta.read ?? read
@@ -507,6 +527,10 @@ final class ChatStore {
                         now = true
                     case .turn(let id)?:
                         answer.turn = id
+                    case .work(let work)?:
+                        reply.live.work = work
+                        now = true
+                        if case .reading = work.stage { self?.voice?.serverReading = true } else { self?.voice?.serverReading = false }
                     case nil: break
                     }
                     // Asked for no limit, a reply runs to the end of the context.
@@ -526,6 +550,7 @@ final class ChatStore {
                 if !Task.isCancelled { answer.error = error.localizedDescription }
             }
             if Task.isCancelled { answer.stopped = true }
+            self?.voice?.replyEnded(answer.id, stopped: Task.isCancelled || answer.error != nil)
             guard let self else { return }
             self.reply = nil
             if pending != nil {

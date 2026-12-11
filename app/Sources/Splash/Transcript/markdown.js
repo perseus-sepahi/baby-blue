@@ -1,3 +1,4 @@
+// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): math typeset by KaTeX, and $…$.
 // The model's Markdown as the transcript draws it, with the runtime's markdown-it, highlight.js and
 // the web chat's link rules (markdown-links.js), which the app adds to the page before its scripts:
 // no raw HTML, its line breaks kept, and a bare web address a link, as one written is, by the same
@@ -64,13 +65,13 @@ const markdown = (() => {
     };
   }
 
-  // Math as the model wrote it, \( \), \[ \] or $$ $$ around it: the page draws no formulas, and
-  // Markdown takes their backslashes for escapes and their * and _ for emphasis, which breaks
-  // them. Each is its text whole, its marks with it, in code's type; a line that starts with one
-  // is a block of it to the line that ends it, or, while that has not come, to the end of its
-  // paragraph, so that a formula that streams draws as one from its first line. A single $ is
-  // left alone, as prices take it, and so is a $$ with another $ beside it, as a tier of price
-  // writes it ($$$).
+  // Math as the model wrote it, \( \), \[ \] or $$ $$ around it (Lagoon: or $ $, by `dollar`'s
+  // rule): Markdown takes their backslashes for escapes and their * and _ for emphasis, which
+  // breaks them. Each is its text whole, its marks with it, and its TeX apart, which KaTeX draws
+  // (Lagoon, `typeset`); a line that starts with one is a block of it to the line that ends it,
+  // or, while that has not come, to the end of its paragraph, so that a formula that streams
+  // draws as one from its first line, in code's type until it closes. A $$ with another $ beside
+  // it is left alone, as a tier of price writes it ($$$).
   const mathMarks = [['$$', '$$'], ['\\[', '\\]'], ['\\(', '\\)']];
 
   // Whether `src` holds `mark` at `at` as a mark: a $$ with no $ beside it, or another mark.
@@ -80,7 +81,7 @@ const markdown = (() => {
   function math(parser) {
     parser.inline.ruler.before('escape', 'math', (state, silent) => {
       const marks = mathMarks.find(([open]) => markAt(state.src, state.pos, open));
-      if (!marks) return false;
+      if (!marks) return dollar(state, silent);
       const [open, close] = marks;
       const from = state.pos + open.length;
       // An open mark after the text's last close mark has none. Where that is, kept on the text's
@@ -92,7 +93,11 @@ const markdown = (() => {
       const end = state.src.indexOf(close, from);
       if (end <= from || end + close.length > state.posMax) return false;
       if (!markAt(state.src, end, close)) return false;
-      if (!silent) state.push('math_inline', 'code', 0).content = state.src.slice(state.pos, end + close.length);
+      if (!silent) {
+        const token = state.push('math_inline', 'code', 0);
+        token.content = state.src.slice(state.pos, end + close.length);
+        token.meta = {tex: state.src.slice(from, end), display: open !== '\\('};
+      }
       state.pos = end + close.length;
       return true;
     });
@@ -121,10 +126,67 @@ const markdown = (() => {
       token.content = state.getLines(start, state.line, state.blkIndent, false);
       token.map = [start, state.line];
       token.block = true;
+      // Its TeX once it has closed.
+      const whole = token.content.trim();
+      token.meta = closed ? {tex: whole.slice(open.length, whole.length - close.length), display: true} : null;
       return true;
     }, {alt: ['paragraph', 'reference', 'blockquote', 'list']});
-    parser.renderer.rules.math_inline = (tokens, index) => `<code class="math">${escape(tokens[index].content)}</code>`;
-    parser.renderer.rules.math_block = (tokens, index) => `<pre class="math">${escape(tokens[index].content)}</pre>\n`;
+    parser.renderer.rules.math_inline = (tokens, index) => {
+      const {content, meta} = tokens[index];
+      return `<span class="math${meta.display ? ' display' : ''}" data-tex="${escape(meta.tex)}">${escape(content)}</span>`;
+    };
+    parser.renderer.rules.math_block = (tokens, index) => {
+      const {content, meta} = tokens[index];
+      return meta ? `<div class="math display" data-tex="${escape(meta.tex)}">${escape(content.replace(/\n$/, ''))}</div>\n`
+        : `<pre class="math">${escape(content)}</pre>\n`;
+    };
+  }
+
+  // Lagoon: $…$, as models write math within a line, by Pandoc's rule, which leaves prices and
+  // variables alone: the $ that opens has no space after it and no letter, digit, backslash or $
+  // before it; the first $ after it closes, with no space before it and no letter, digit or $
+  // after it, or there is none ("$5 and $10", "$HOME/$USER" stay text). A number alone is no
+  // formula.
+  function dollar(state, silent) {
+    const src = state.src, pos = state.pos, max = state.posMax;
+    if (src[pos] !== '$' || src[pos + 1] === '$' || pos + 1 >= max || /\s/.test(src[pos + 1])) return false;
+    if (pos > 0 && /[\w\\$]/.test(src[pos - 1])) return false;
+    let end = pos;
+    do end = src.indexOf('$', end + 1); while (end > 0 && src[end - 1] === '\\');
+    if (end < 0 || end >= max || /\s/.test(src[end - 1]) || /[\w$]/.test(src[end + 1] ?? '')) return false;
+    const tex = src.slice(pos + 1, end);
+    if (/^[\d.,]+$/.test(tex)) return false;
+    if (!silent) {
+      const token = state.push('math_inline', 'code', 0);
+      token.content = src.slice(pos, end + 1);
+      token.meta = {tex, display: false};
+    }
+    state.pos = end + 1;
+    return true;
+  }
+
+  // Lagoon: each formula drawn as math by KaTeX (MIT, katex/), from its TeX; as the model wrote
+  // it where KaTeX is missing or can't read it. One drawn stays as it is while the reply around it
+  // streams (`morph`), and is drawn again only if its TeX changes.
+  function typeset(container) {
+    if (!window.katex) return;
+    for (const element of container.querySelectorAll('.math[data-tex]')) {
+      const tex = element.dataset.tex;
+      if (element.typeset === tex) continue;
+      element.typeset = tex;
+      const written = element.textContent;
+      try {
+        window.katex.render(tex, element, {displayMode: element.classList.contains('display'), throwOnError: true,
+                                           strict: 'ignore', trust: false, maxExpand: 1000, maxSize: 20});
+        element.classList.add('typeset');
+        // A short formula within a line is never cut across two.
+        element.classList.toggle('whole', !element.classList.contains('display') && tex.length <= 40);
+      } catch {
+        // KaTeX empties it before it reads the TeX: as written again.
+        element.textContent = written;
+        element.classList.remove('typeset');
+      }
+    }
   }
 
   function configured(parser) {
@@ -292,6 +354,7 @@ const markdown = (() => {
         drawn.set(text, html);
       }
       replace(container, 0, nodes(html));
+      typeset(container);
       container.markdown = {text, live, frozen: '', count: 0};
       return;
     }
@@ -299,6 +362,7 @@ const markdown = (() => {
     const {cut, open, end} = scan(text, kept.frozen.length);
     const finished = cut > kept.frozen.length ? nodes(render(text.slice(kept.frozen.length, cut))) : [];
     replace(container, kept.count, [...finished, ...nodes(render(text.slice(cut, end), open))]);
+    typeset(container);
     container.markdown = {text, live, frozen: text.slice(0, cut), count: kept.count + finished.length};
   }
 
@@ -345,6 +409,8 @@ const markdown = (() => {
 
   function morph(node, fresh) {
     if (node.nodeType !== fresh.nodeType || node.nodeName !== fresh.nodeName) return node.replaceWith(fresh);
+    // Lagoon: a formula KaTeX drew from the same TeX stays as it is drawn.
+    if (node.typeset !== undefined && node.typeset === fresh.getAttribute('data-tex')) return;
     if (node.nodeType !== Node.ELEMENT_NODE) {
       if (node.data !== fresh.data) node.data = fresh.data;
       return;

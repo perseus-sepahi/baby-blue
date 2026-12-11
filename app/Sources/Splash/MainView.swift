@@ -24,6 +24,10 @@ struct MainView: View {
             .sheet(isPresented: Binding(get: { state.showsWelcome }, set: { state.showsWelcome = $0 })) {
                 Welcome().environment(state)
             }
+            // The first time a voice is needed, Lagoon asks before it downloads one.
+            .sheet(item: Binding(get: { state.voice.offered }, set: { state.voice.offered = $0 })) { pack in
+                VoiceDownloadSheet(pack: pack).environment(state)
+            }
             .navigationTitle(Brand.name)
             .toolbar(removing: .title)
             // No band of its own behind the toolbar, which the window puts there once a transcript

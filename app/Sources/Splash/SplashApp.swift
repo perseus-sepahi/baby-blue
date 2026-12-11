@@ -213,6 +213,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The chats' files written before the app ends, a reply stopped as it quit among them, the
     /// drafts, and an API key typed into the Keychain.
     func applicationWillTerminate(_ notification: Notification) {
+        state.voice.stop()
         state.draft.save()
         state.chats.flush()
         state.keepKey()

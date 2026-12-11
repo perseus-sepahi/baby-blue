@@ -1,3 +1,4 @@
+/* Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): math as KaTeX draws it. */
 /* The model's Markdown as the transcript draws it (markdown.js): text in the reading font, code
    outlined under its language, lists with their markers in a column, tables with rules between
    their rows, and code colored as Xcode colors it. */
@@ -123,6 +124,32 @@ pre code {
   font: inherit;
   background: none;
 }
+
+/* Lagoon: math as KaTeX draws it (katex/katex.min.css), at KaTeX's size, a formula on a line of
+   its own centered and scrolling sideways when wider than the reply; as the model wrote it, in
+   code's type, until then, while a block of it streams open, or where KaTeX can't read it. */
+span.math:not(.typeset) {
+  padding-top: 1.5px;
+  font: 13.5px ui-monospace, monospace;
+  background: var(--fill);
+}
+
+div.math:not(.typeset), pre.math {
+  padding: 12.5px 14px;
+  overflow-x: auto;
+  font: 13px/19px ui-monospace, monospace;
+  white-space: pre-wrap;
+}
+
+div.math.typeset {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 2px;
+}
+
+div.math .katex-display { margin: 0; }
+span.math.display .katex-display { margin: .5em 0; }
+span.math.whole .katex { white-space: nowrap; }
 
 /* Tables at the width their cells need, a cell wrapping at 320 pt, rows apart by a rule. A column
    is never narrower than its longest word, which the page's wrapping anywhere would let the table

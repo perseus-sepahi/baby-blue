@@ -1,0 +1,624 @@
+{
+ "packs": {
+  "english-hear": {
+   "bytes": 464413250,
+   "files": [
+    {
+     "path": "parakeet-tdt-0.6b-v2/Preprocessor.mlmodelc/analytics/coremldata.bin",
+     "sha256": "03ab3c1327a054c54c07a40325db967ec574f2c91dcc8192bfa44aa561bcf2d8",
+     "size": 243,
+     "url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml/resolve/ee09c569f73759e6d44c9bd16766f477b2b36d39/Preprocessor.mlmodelc/analytics/coremldata.bin"
+    },
+    {
+     "path": "parakeet-tdt-0.6b-v2/Preprocessor.mlmodelc/coremldata.bin",
+     "sha256": "d88ea1fc349459c9e100d6a96688c5b29a1f0d865f544be103001724b986b6d6",
+     "size": 494,
+     "url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml/resolve/ee09c569f73759e6d44c9bd16766f477b2b36d39/Preprocessor.mlmodelc/coremldata.bin"
+    },
+    {
+     "path": "parakeet-tdt-0.6b-v2/Preprocessor.mlmodelc/metadata.json",
+     "sha256": "fb16c581ff5e1b962e7cb2181ed892cd32f9f84c12b6e80ff3e089f28e35bcbb",
+     "size": 2974,
+     "url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml/resolve/ee09c569f73759e6d44c9bd16766f477b2b36d39/Preprocessor.mlmodelc/metadata.json"
+    },
+    {
+     "path": "parakeet-tdt-0.6b-v2/Preprocessor.mlmodelc/model.mil",
+     "sha256": "3e06d16fd061294c8a75be68c43a3b1ed1f593d4a9c35249e9cdbccadc59721e",
+     "size": 27166,
+     "url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml/resolve/ee09c569f73759e6d44c9bd16766f477b2b36d39/Preprocessor.mlmodelc/model.mil"
+    },
+    {
+     "path": "parakeet-tdt-0.6b-v2/Preprocessor.mlmodelc/weights/weight.bin",
+     "sha256": "a5f7df6c7f47147ae9486fe18cc7792f9a44d093ec3c6a11e91ef2dc363c48dc",
+     "size": 298880,
+     "url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml/resolve/ee09c569f73759e6d44c9bd16766f477b2b36d39/Preprocessor.mlmodelc/weights/weight.bin"
+    },
+    {
+     "path": "parakeet-tdt-0.6b-v2/Encoder.mlmodelc/analytics/coremldata.bin",
+     "sha256": "42e638870d73f26b332918a3496ce36793fbb413a81cbd3d16ba01328637a105",
+     "size": 243,
+     "url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml/resolve/ee09c569f73759e6d44c9bd16766f477b2b36d39/Encoder.mlmodelc/analytics/coremldata.bin"
+    },
+    {
+     "path": "parakeet-tdt-0.6b-v2/Encoder.mlmodelc/coremldata.bin",
+     "sha256": "4def7aa848599ad0e17a8b9a982edcdbf33cf92e1f4b798de32e2ca0bc74b030",
+     "size": 485,
+     "url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml/resolve/ee09c569f73759e6d44c9bd16766f477b2b36d39/Encoder.mlmodelc/coremldata.bin"
+    },
+    {
+     "path": "parakeet-tdt-0.6b-v2/Encoder.mlmodelc/metadata.json",
+     "sha256": "58222fbc48c13c49d9715567803cd50cb9c23e4360462e0f8ffcea59a2c73c63",
+     "size": 2926,
+     "url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml/resolve/ee09c569f73759e6d44c9bd16766f477b2b36d39/Encoder.mlmodelc/metadata.json"
+    },
+    {
+     "path": "parakeet-tdt-0.6b-v2/Encoder.mlmodelc/model.mil",
+     "sha256": "ed7b19156ca29fa7dfd6891deb9fda4b0e8893f68597c985d135736546a43808",
+     "size": 959769,
+     "url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml/resolve/ee09c569f73759e6d44c9bd16766f477b2b36d39/Encoder.mlmodelc/model.mil"
+    },
+    {
+     "path": "parakeet-tdt-0.6b-v2/Encoder.mlmodelc/weights/weight.bin",
+     "sha256": "4adc7ad44f9d05e1bffeb2b06d3bb02861a5c7602dff63a6b494aed3bf8a6c3e",
+     "size": 445187200,
+     "url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml/resolve/ee09c569f73759e6d44c9bd16766f477b2b36d39/Encoder.mlmodelc/weights/weight.bin"
+    },
+    {
+     "path": "parakeet-tdt-0.6b-v2/Decoder.mlmodelc/analytics/coremldata.bin",
+     "sha256": "46de1a6fe2e49d19a2125bc91acf020df7f2aea84ba821532aade8427a440b05",
+     "size": 243,
+     "url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml/resolve/ee09c569f73759e6d44c9bd16766f477b2b36d39/Decoder.mlmodelc/analytics/coremldata.bin"
+    },
+    {
+     "path": "parakeet-tdt-0.6b-v2/Decoder.mlmodelc/coremldata.bin",
+     "sha256": "d200ca07694a347f6d02a3886a062ae839831e094e443222f2e48a14945966a8",
+     "size": 554,
+     "url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml/resolve/ee09c569f73759e6d44c9bd16766f477b2b36d39/Decoder.mlmodelc/coremldata.bin"
+    },
+    {
+     "path": "parakeet-tdt-0.6b-v2/Decoder.mlmodelc/metadata.json",
+     "sha256": "90a279b822496316458febc0ce761ab05954fadd9d66aa97bea077a35fc8f2b2",
+     "size": 3427,
+     "url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml/resolve/ee09c569f73759e6d44c9bd16766f477b2b36d39/Decoder.mlmodelc/metadata.json"
+    },
+    {
+     "path": "parakeet-tdt-0.6b-v2/Decoder.mlmodelc/model.mil",
+     "sha256": "7b95a5a6b672c652000348a67b6d4d92bb8e176b978c6666fe73c28a4d7ec579",
+     "size": 13106,
+     "url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml/resolve/ee09c569f73759e6d44c9bd16766f477b2b36d39/Decoder.mlmodelc/model.mil"
+    },
+    {
+     "path": "parakeet-tdt-0.6b-v2/Decoder.mlmodelc/weights/weight.bin",
+     "sha256": "27d26890221d82322c1092fd99d7b40578e435d5cf4b83c887c42603caf97aba",
+     "size": 14429952,
+     "url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml/resolve/ee09c569f73759e6d44c9bd16766f477b2b36d39/Decoder.mlmodelc/weights/weight.bin"
+    },
+    {
+     "path": "parakeet-tdt-0.6b-v2/JointDecision.mlmodelc/analytics/coremldata.bin",
+     "sha256": "f1183ba213bb94a918c8d2cad19ab045320618f97f6ca662245b3936d7b090f7",
+     "size": 243,
+     "url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml/resolve/ee09c569f73759e6d44c9bd16766f477b2b36d39/JointDecision.mlmodelc/analytics/coremldata.bin"
+    },
+    {
+     "path": "parakeet-tdt-0.6b-v2/JointDecision.mlmodelc/coremldata.bin",
+     "sha256": "e2c6752f1c8cf2d3f6f26ec93195c9bfa759ad59edf9f806696a138154f96f11",
+     "size": 534,
+     "url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml/resolve/ee09c569f73759e6d44c9bd16766f477b2b36d39/JointDecision.mlmodelc/coremldata.bin"
+    },
+    {
+     "path": "parakeet-tdt-0.6b-v2/JointDecision.mlmodelc/metadata.json",
+     "sha256": "ba8d309417b9acd4a175fdb15687de6a941db2f5b06666a60e7cf3cc8e2d3c3c",
+     "size": 2936,
+     "url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml/resolve/ee09c569f73759e6d44c9bd16766f477b2b36d39/JointDecision.mlmodelc/metadata.json"
+    },
+    {
+     "path": "parakeet-tdt-0.6b-v2/JointDecision.mlmodelc/model.mil",
+     "sha256": "93bf82042235127cb81ab537dcae47a1c2e7e242ce4ffdaf772981b45eedc4f0",
+     "size": 9722,
+     "url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml/resolve/ee09c569f73759e6d44c9bd16766f477b2b36d39/JointDecision.mlmodelc/model.mil"
+    },
+    {
+     "path": "parakeet-tdt-0.6b-v2/JointDecision.mlmodelc/weights/weight.bin",
+     "sha256": "ca22a65903a05e64137677da608077578a8606090a598abf4875fa6199aaa19d",
+     "size": 3453388,
+     "url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml/resolve/ee09c569f73759e6d44c9bd16766f477b2b36d39/JointDecision.mlmodelc/weights/weight.bin"
+    },
+    {
+     "path": "parakeet-tdt-0.6b-v2/parakeet_vocab.json",
+     "sha256": "57019fe3c745772ca83a1b048a4bb951cd51329504ea33d4d83316b96e279a97",
+     "size": 18762,
+     "url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml/resolve/ee09c569f73759e6d44c9bd16766f477b2b36d39/parakeet_vocab.json"
+    },
+    {
+     "path": "parakeet-tdt-0.6b-v2/config.json",
+     "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+     "size": 3,
+     "url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v2-coreml/resolve/ee09c569f73759e6d44c9bd16766f477b2b36d39/config.json"
+    }
+   ],
+   "title": "English hearing"
+  },
+  "english-speak": {
+   "bytes": 192778685,
+   "files": [
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroAlbert.mlmodelc/analytics/coremldata.bin",
+     "sha256": "14a61873d8759a38b79c93f9021ae865f408f56301209a0168dbfc2283265ccd",
+     "size": 243,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroAlbert.mlmodelc/analytics/coremldata.bin"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroAlbert.mlmodelc/coremldata.bin",
+     "sha256": "70b6d2f8429229f6800dda9480341669f7ac0eabf05a82934d8632ab2b4b63a6",
+     "size": 433,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroAlbert.mlmodelc/coremldata.bin"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroAlbert.mlmodelc/metadata.json",
+     "sha256": "fe1d005481f646707a948267ac089dfb2cd2ccea7d5827a14c28587eb4c89930",
+     "size": 2480,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroAlbert.mlmodelc/metadata.json"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroAlbert.mlmodelc/model.mil",
+     "sha256": "2038154d06a20e399a8ae35ec5c9242702cb23db8dd24dde7679cd53708e4eae",
+     "size": 101485,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroAlbert.mlmodelc/model.mil"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroAlbert.mlmodelc/weights/weight.bin",
+     "sha256": "36089a39359b800d3e2c60e5e8ac9217d8f2d1010a8b9273192290e621f1fabc",
+     "size": 5718848,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroAlbert.mlmodelc/weights/weight.bin"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroPostAlbert.mlmodelc/analytics/coremldata.bin",
+     "sha256": "6640044c875505382edbc361cdd56f3f1c30f082953e0f9473a31ae3f71e6c43",
+     "size": 243,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroPostAlbert.mlmodelc/analytics/coremldata.bin"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroPostAlbert.mlmodelc/coremldata.bin",
+     "sha256": "86de3ab0c1e8c6f8842b57bc24695a5099590c49b864e3fa2737b1fb5b15ba3b",
+     "size": 556,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroPostAlbert.mlmodelc/coremldata.bin"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroPostAlbert.mlmodelc/metadata.json",
+     "sha256": "2e3be1af412a76e340120a01cd04a502666371ada86b1fdaf5a622896e0bf979",
+     "size": 4171,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroPostAlbert.mlmodelc/metadata.json"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroPostAlbert.mlmodelc/model.mil",
+     "sha256": "450b73a3b179e1702e7b2210bad008eac20d58b2d6076e3c2de76290a66e5fef",
+     "size": 60047,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroPostAlbert.mlmodelc/model.mil"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroPostAlbert.mlmodelc/weights/weight.bin",
+     "sha256": "e4f300a23cc2e05d38680d9fc94681cc722d445076d1d248f83255122ba091c8",
+     "size": 13806464,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroPostAlbert.mlmodelc/weights/weight.bin"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroAlignment.mlmodelc/analytics/coremldata.bin",
+     "sha256": "f6074d1039a9151d0f97dc6ec9ee0cd9c7b865f1af646d718ab38b659fa84f3f",
+     "size": 243,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroAlignment.mlmodelc/analytics/coremldata.bin"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroAlignment.mlmodelc/coremldata.bin",
+     "sha256": "9a0fb4a536f665a052914d7f17b0e6ac80a3614f702e4be87ac0302c1143a4ea",
+     "size": 484,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroAlignment.mlmodelc/coremldata.bin"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroAlignment.mlmodelc/metadata.json",
+     "sha256": "6f610d23b9f93c7f1a968d6a861efa99725a191de696bf1c3be334ead39b7f00",
+     "size": 3021,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroAlignment.mlmodelc/metadata.json"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroAlignment.mlmodelc/model.mil",
+     "sha256": "eb3a618bda0cdf95cdffab586ef5c76333d0d0a1dcb881190b3ef414f3421b3e",
+     "size": 8194,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroAlignment.mlmodelc/model.mil"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroAlignment.mlmodelc/weights/weight.bin",
+     "sha256": "2e7d69128b59d615fc3d3cf85637a687235fc086b1eb136359adb11a61615f6b",
+     "size": 4128,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroAlignment.mlmodelc/weights/weight.bin"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroProsody_v2.mlmodelc/analytics/coremldata.bin",
+     "sha256": "804d7d2e9a8fed345cedb57da61bd27fdd95db22a070cfa7d42ccd4f8e80a443",
+     "size": 243,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroProsody_v2.mlmodelc/analytics/coremldata.bin"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroProsody_v2.mlmodelc/coremldata.bin",
+     "sha256": "db8776a4896f690fd254cdb68a4551c168411c9b3fb98219630215bc3c357986",
+     "size": 421,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroProsody_v2.mlmodelc/coremldata.bin"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroProsody_v2.mlmodelc/model.mil",
+     "sha256": "e6acad9f44d70b1dba0aea6a5d25ee4edf68fe8f2933399ee81f70ace61cbc8b",
+     "size": 73353,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroProsody_v2.mlmodelc/model.mil"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroProsody_v2.mlmodelc/weights/weight.bin",
+     "sha256": "70eea4cd2523992fa1fea840e31ab6f4fdd69c1598e220985a2ae6ea5da1e944",
+     "size": 8513664,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroProsody_v2.mlmodelc/weights/weight.bin"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroNoise_v2.mlmodelc/analytics/coremldata.bin",
+     "sha256": "53af6bf61482f6002bdb6e3a62f30774cde6e96411aebd888222a34b369f3d04",
+     "size": 243,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroNoise_v2.mlmodelc/analytics/coremldata.bin"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroNoise_v2.mlmodelc/coremldata.bin",
+     "sha256": "9911047f924b41f8b92811c32c50b7c718bd7b0c14842b3bc1b66b9ffe341a19",
+     "size": 440,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroNoise_v2.mlmodelc/coremldata.bin"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroNoise_v2.mlmodelc/metadata.json",
+     "sha256": "eb3102217532d952479c6f1b04d26d7ac4cdbc59875b6a23e8aae86e5e02c2bc",
+     "size": 3020,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroNoise_v2.mlmodelc/metadata.json"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroNoise_v2.mlmodelc/model.mil",
+     "sha256": "60233949d896f15ef38aea19afda558935d7569fa77a3ca4babddd3ffe845a36",
+     "size": 93152,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroNoise_v2.mlmodelc/model.mil"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroNoise_v2.mlmodelc/weights/weight.bin",
+     "sha256": "1102fc2d31dfcfe3de3978a4c78b65202ff8b0a4d55a9304213bd4e8bda66bc2",
+     "size": 4580160,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroNoise_v2.mlmodelc/weights/weight.bin"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroVocoder.mlmodelc/analytics/coremldata.bin",
+     "sha256": "1cc4f1e6436597c6d458a845570d9d0ace458813ff90f225d08e0e713496b463",
+     "size": 243,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroVocoder.mlmodelc/analytics/coremldata.bin"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroVocoder.mlmodelc/coremldata.bin",
+     "sha256": "71bac80d2f2f077fefc0d66cdc39c0faaa96540b3a6149093ef29de01b1f8764",
+     "size": 626,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroVocoder.mlmodelc/coremldata.bin"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroVocoder.mlmodelc/metadata.json",
+     "sha256": "a8e768f151225a52476d35f6ab90805ae00f1f78b83be4ca21327029c800c183",
+     "size": 4331,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroVocoder.mlmodelc/metadata.json"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroVocoder.mlmodelc/model.mil",
+     "sha256": "52f2febec45094e78a5948a3a47f023be8fc57cfd48cc99e8d4c358a13674ef2",
+     "size": 309000,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroVocoder.mlmodelc/model.mil"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroVocoder.mlmodelc/weights/weight.bin",
+     "sha256": "6d1f96eb50218ab687b12d6d862d2ae854c12b7165c3cd9b6b5cef261ef02ff1",
+     "size": 48889920,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroVocoder.mlmodelc/weights/weight.bin"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroVocoder_v2.mlmodelc/analytics/coremldata.bin",
+     "sha256": "adef3747bd00e98eb1835a6d4f5d3255f0e7b8a4fb2c9978fd25f23f164f489b",
+     "size": 243,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroVocoder_v2.mlmodelc/analytics/coremldata.bin"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroVocoder_v2.mlmodelc/coremldata.bin",
+     "sha256": "25bfff2648761222286f9030cd961a617ab877e5e46d7d609645db2496c5e447",
+     "size": 628,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroVocoder_v2.mlmodelc/coremldata.bin"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroVocoder_v2.mlmodelc/metadata.json",
+     "sha256": "2e7a96ceb2ed6c639117972069a6cca3bc09580de6dfad23e001cc03f2a63913",
+     "size": 4416,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroVocoder_v2.mlmodelc/metadata.json"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroVocoder_v2.mlmodelc/model.mil",
+     "sha256": "3553255bc5a7a5236518f1a59d5725e4c79a0189b6121af3e39716febbcc4444",
+     "size": 277524,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroVocoder_v2.mlmodelc/model.mil"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroVocoder_v2.mlmodelc/weights/weight.bin",
+     "sha256": "0a923a2f471764073d584ac9eea41b74f6e92ad39a746b3222121a2aed0eb3aa",
+     "size": 49084224,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroVocoder_v2.mlmodelc/weights/weight.bin"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroTail_v2.mlmodelc/analytics/coremldata.bin",
+     "sha256": "a06e4b91c2b8a8be3ff701558a5f1f6484921f948202663fe6df78f248d42222",
+     "size": 243,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroTail_v2.mlmodelc/analytics/coremldata.bin"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroTail_v2.mlmodelc/coremldata.bin",
+     "sha256": "527271f6df56cc308a5f89374c92108aef7b837ab15f0ba4900d555588dbd905",
+     "size": 392,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroTail_v2.mlmodelc/coremldata.bin"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroTail_v2.mlmodelc/metadata.json",
+     "sha256": "7708ecc145eecf8e3ef5ef8979ea7a4f77d04c8da787454c6d9190e5300fc50b",
+     "size": 1872,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroTail_v2.mlmodelc/metadata.json"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroTail_v2.mlmodelc/model.mil",
+     "sha256": "b0b8fd573bac76ba7eb85730eeb25538fc7f1c666ecbf939fd4b3a4ad4495ad7",
+     "size": 7014,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroTail_v2.mlmodelc/model.mil"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/KokoroTail_v2.mlmodelc/weights/weight.bin",
+     "sha256": "8ede31ec20df7d86a124287ac12d13507651e2a693e9d4f35f0e7f92cba422c7",
+     "size": 81088,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/KokoroTail_v2.mlmodelc/weights/weight.bin"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/vocab.json",
+     "sha256": "8d65b0188b77eafc60751dac42bbac7ab5f5685074af44db91d1877b42dc1d7c",
+     "size": 1416,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/vocab.json"
+    },
+    {
+     "path": "kokoro-82m-coreml/ANE/af_heart.bin",
+     "sha256": "d583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b",
+     "size": 522240,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/ANE/af_heart.bin"
+    },
+    {
+     "path": "kokoro/G2PEncoder.mlmodelc/analytics/coremldata.bin",
+     "sha256": "cf7fbd7e7a65529b2d2bf3941e458a0ab6dff7a298bf48e205a1727c81c26a99",
+     "size": 243,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/G2PEncoder.mlmodelc/analytics/coremldata.bin"
+    },
+    {
+     "path": "kokoro/G2PEncoder.mlmodelc/coremldata.bin",
+     "sha256": "0f14d46ca9fd06c68b4717294575b2b99449e67d40b7a2c56f926bf05cd90b11",
+     "size": 398,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/G2PEncoder.mlmodelc/coremldata.bin"
+    },
+    {
+     "path": "kokoro/G2PEncoder.mlmodelc/metadata.json",
+     "sha256": "c8e0cfd7f494ac1b3662ff8f1914b2b45f79ffb2791724cdc0576981996732e1",
+     "size": 2034,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/G2PEncoder.mlmodelc/metadata.json"
+    },
+    {
+     "path": "kokoro/G2PEncoder.mlmodelc/model.mil",
+     "sha256": "8c617e569f37286b056dad800d862dc145be9a95fa9ed43857bb646ba199d7da",
+     "size": 20392,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/G2PEncoder.mlmodelc/model.mil"
+    },
+    {
+     "path": "kokoro/G2PEncoder.mlmodelc/weights/weight.bin",
+     "sha256": "6926bcd2827d21fec82839487b987e06f85fd8a6a5bb896bc4f6062461d014ec",
+     "size": 694592,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/G2PEncoder.mlmodelc/weights/weight.bin"
+    },
+    {
+     "path": "kokoro/G2PDecoder.mlmodelc/analytics/coremldata.bin",
+     "sha256": "dbf1767747fdc188222d467a45b04608b396c76c71db3abb18a5fb3680ef9827",
+     "size": 243,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/G2PDecoder.mlmodelc/analytics/coremldata.bin"
+    },
+    {
+     "path": "kokoro/G2PDecoder.mlmodelc/coremldata.bin",
+     "sha256": "607e960f19b4d9a30317a5a11869fcce84b300a909fcab2cc756c0d98e2dacd9",
+     "size": 545,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/G2PDecoder.mlmodelc/coremldata.bin"
+    },
+    {
+     "path": "kokoro/G2PDecoder.mlmodelc/metadata.json",
+     "sha256": "e54e98484fd60d26f22fd3c4e7fe87b0d92a5d2de1f958cc3c4bb36d4ae06a44",
+     "size": 3064,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/G2PDecoder.mlmodelc/metadata.json"
+    },
+    {
+     "path": "kokoro/G2PDecoder.mlmodelc/model.mil",
+     "sha256": "fe647c598e0d9454d360b8ee49a59ae57ca147fc5330863ba84ccb90dce482ad",
+     "size": 19737,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/G2PDecoder.mlmodelc/model.mil"
+    },
+    {
+     "path": "kokoro/G2PDecoder.mlmodelc/weights/weight.bin",
+     "sha256": "cbaeb4e743359f607ab161af0c6d8a817462fdaec622ee788ef8ef952c5f8214",
+     "size": 828030,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/G2PDecoder.mlmodelc/weights/weight.bin"
+    },
+    {
+     "path": "kokoro/g2p_vocab.json",
+     "sha256": "295ed64b86c2820cd665b0602ae50c6947c0e82ac643082873e0be87dca282ce",
+     "size": 1665,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/g2p_vocab.json"
+    },
+    {
+     "path": "kokoro/us_lexicon_cache.json",
+     "sha256": "6b36ba313202227d6914ad32cd684a0304bd2757e9ec4158ea7bc36ec40e224e",
+     "size": 10444631,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/us_lexicon_cache.json"
+    },
+    {
+     "path": "kokoro/gb_lexicon_cache.json",
+     "sha256": "022bd262f04a7848fcba4b191e9bb9af366cb30ac3af5d565e8260dab2330cb6",
+     "size": 11172624,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/gb_lexicon_cache.json"
+    },
+    {
+     "convert": "kokoroVoice",
+     "path": "kokoro-82m-coreml/ANE/af_bella.bin",
+     "sha256": "e7bdbe207b927d1e59556dcda69b976cbbdc87be5e4affeea5bf030fca80e55c",
+     "size": 2678538,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/voices/af_bella.json"
+    },
+    {
+     "convert": "kokoroVoice",
+     "path": "kokoro-82m-coreml/ANE/af_nicole.bin",
+     "sha256": "a52212b76eeabff2e7723439649ef55e244d0a16477816dfb84c3f0e632d4323",
+     "size": 2680162,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/voices/af_nicole.json"
+    },
+    {
+     "convert": "kokoroVoice",
+     "path": "kokoro-82m-coreml/ANE/af_aoede.bin",
+     "sha256": "d8c03663a645948f034e79c51f07edd9d6e4ffe0c12dc5643fa4e4e8ecba17eb",
+     "size": 2675629,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/voices/af_aoede.json"
+    },
+    {
+     "convert": "kokoroVoice",
+     "path": "kokoro-82m-coreml/ANE/af_kore.bin",
+     "sha256": "ba2ba219150d210bff86557d0b20a0c10aa72a625f55578e2728807c13c6a302",
+     "size": 2677872,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/voices/af_kore.json"
+    },
+    {
+     "convert": "kokoroVoice",
+     "path": "kokoro-82m-coreml/ANE/af_sarah.bin",
+     "sha256": "3c5270deda46faf0130837100a51ccbe39f5c268886f59e31aca52687b876ecf",
+     "size": 2672574,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/voices/af_sarah.json"
+    },
+    {
+     "convert": "kokoroVoice",
+     "path": "kokoro-82m-coreml/ANE/af_alloy.bin",
+     "sha256": "f581276e925292c320b69041337c284a9990e700d8a0710f41de8588ae2a8106",
+     "size": 2668823,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/voices/af_alloy.json"
+    },
+    {
+     "convert": "kokoroVoice",
+     "path": "kokoro-82m-coreml/ANE/af_nova.bin",
+     "sha256": "54d03024723e2f6c0cf01b2e685712155d24ffaa5275443367f5725416ec7c4d",
+     "size": 2677525,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/voices/af_nova.json"
+    },
+    {
+     "convert": "kokoroVoice",
+     "path": "kokoro-82m-coreml/ANE/am_fenrir.bin",
+     "sha256": "7c983af1d3317de8a821ea46ab3cb8f1839624f91adb66bb5f24043a777078ba",
+     "size": 2678091,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/voices/am_fenrir.json"
+    },
+    {
+     "convert": "kokoroVoice",
+     "path": "kokoro-82m-coreml/ANE/am_michael.bin",
+     "sha256": "ec6e03f1fc30c11020ade45f587a64e1b8c51c08e8ab6f59bdf089f410c2b924",
+     "size": 2667552,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/voices/am_michael.json"
+    },
+    {
+     "convert": "kokoroVoice",
+     "path": "kokoro-82m-coreml/ANE/am_puck.bin",
+     "sha256": "3f603430c6050de2b00626aa9509fdfcd5a119b33dee88a05d7174897bf12694",
+     "size": 2671969,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/voices/am_puck.json"
+    },
+    {
+     "convert": "kokoroVoice",
+     "path": "kokoro-82m-coreml/ANE/bf_emma.bin",
+     "sha256": "2b7f73a1af7bd195d1c4bae834cc96d4e319e26abb4ddbe4c7c43485789dda69",
+     "size": 2679667,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/voices/bf_emma.json"
+    },
+    {
+     "convert": "kokoroVoice",
+     "path": "kokoro-82m-coreml/ANE/bf_isabella.bin",
+     "sha256": "63a73d3256cb932492c4d3a3175860b774b149c814aeee480365baf3d46ad3a9",
+     "size": 2675405,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/voices/bf_isabella.json"
+    },
+    {
+     "convert": "kokoroVoice",
+     "path": "kokoro-82m-coreml/ANE/bm_fable.bin",
+     "sha256": "757ddc02be15dc73f939a4c4f7d2642d3bd99d925c9360eac8533c356cf9f5bc",
+     "size": 2656216,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/voices/bm_fable.json"
+    },
+    {
+     "convert": "kokoroVoice",
+     "path": "kokoro-82m-coreml/ANE/bm_george.bin",
+     "sha256": "842150816a3503bdb97f9e0e96dd6dbbafc27eec5bb78957da48875cde398f10",
+     "size": 2669308,
+     "url": "https://huggingface.co/FluidInference/kokoro-82m-coreml/resolve/2a6fab11d9a58509115c37b56a82a1b3357893b9/voices/bm_george.json"
+    }
+   ],
+   "title": "English voices",
+   "voices": [
+    "af_heart",
+    "af_bella",
+    "af_nicole",
+    "af_aoede",
+    "af_kore",
+    "af_sarah",
+    "af_alloy",
+    "af_nova",
+    "am_fenrir",
+    "am_michael",
+    "am_puck",
+    "bf_emma",
+    "bf_isabella",
+    "bm_fable",
+    "bm_george"
+   ]
+  },
+  "talk": {
+   "bytes": 1063425,
+   "files": [
+    {
+     "path": "Models/silero-vad/silero-vad-unified-256ms-v6.2.1.mlmodelc/analytics/coremldata.bin",
+     "sha256": "8067594eb3126ab8318af507f0c00cabfed40d5fedb8a0ee5075dd02e903d909",
+     "size": 243,
+     "url": "https://huggingface.co/FluidInference/silero-vad-coreml/resolve/b419383c55c110e2c9271fa6ee0ea83d03c70d96/silero-vad-unified-256ms-v6.2.1.mlmodelc/analytics/coremldata.bin"
+    },
+    {
+     "path": "Models/silero-vad/silero-vad-unified-256ms-v6.2.1.mlmodelc/coremldata.bin",
+     "sha256": "7db35a4fd995222a7fb0129713473b15d1462572ab4a2e5e4d56bcaad9e40f41",
+     "size": 625,
+     "url": "https://huggingface.co/FluidInference/silero-vad-coreml/resolve/b419383c55c110e2c9271fa6ee0ea83d03c70d96/silero-vad-unified-256ms-v6.2.1.mlmodelc/coremldata.bin"
+    },
+    {
+     "path": "Models/silero-vad/silero-vad-unified-256ms-v6.2.1.mlmodelc/metadata.json",
+     "sha256": "2740be542c611e1ba358e1849b4e265c65cdf0b17192767e1e5de86a31ac94d6",
+     "size": 3335,
+     "url": "https://huggingface.co/FluidInference/silero-vad-coreml/resolve/b419383c55c110e2c9271fa6ee0ea83d03c70d96/silero-vad-unified-256ms-v6.2.1.mlmodelc/metadata.json"
+    },
+    {
+     "path": "Models/silero-vad/silero-vad-unified-256ms-v6.2.1.mlmodelc/model.mil",
+     "sha256": "c6a9d1bf22d413265da0a07a1d14151c3ea2fad296b3aa5859275b33ef1c3270",
+     "size": 176918,
+     "url": "https://huggingface.co/FluidInference/silero-vad-coreml/resolve/b419383c55c110e2c9271fa6ee0ea83d03c70d96/silero-vad-unified-256ms-v6.2.1.mlmodelc/model.mil"
+    },
+    {
+     "path": "Models/silero-vad/silero-vad-unified-256ms-v6.2.1.mlmodelc/weights/weight.bin",
+     "sha256": "53ecc8b5081146140ab654c89109cf001f2183abddd7a2411c5081feeffff063",
+     "size": 882304,
+     "url": "https://huggingface.co/FluidInference/silero-vad-coreml/resolve/b419383c55c110e2c9271fa6ee0ea83d03c70d96/silero-vad-unified-256ms-v6.2.1.mlmodelc/weights/weight.bin"
+    }
+   ],
+   "title": "Talk"
+  }
+ },
+ "version": 1
+}

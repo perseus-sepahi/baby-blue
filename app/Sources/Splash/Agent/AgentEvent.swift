@@ -41,6 +41,71 @@ enum AgentUpdate: Equatable, Sendable {
     case permission(PermissionRequest?)
     /// The user's message OpenCode took for the turn, by which it is undone.
     case turn(String)
+    /// What the model's server is doing for the turn, as its status says once a second.
+    case work(AgentWork)
+}
+
+/// What the model's server does for an agent's turn, from its `/status`, so that a turn that
+/// shows nothing new for a while still shows it works: the request it is on, and the tokens the
+/// model has written in the turn so far, its thinking and tool calls among them.
+struct AgentWork: Equatable, Sendable {
+    enum Stage: Equatable, Sendable {
+        /// No request of the turn's runs: a tool runs, or the next step is on its way.
+        case idle
+        /// Its request waits, and why: queued, or for memory.
+        case waiting(String)
+        /// It reads its prompt, so many tokens of so many.
+        case reading(Int, of: Int)
+        /// It writes.
+        case writing
+    }
+
+    var stage: Stage
+    /// The tokens the model has written since the turn began.
+    var tokens: Int
+    /// How fast it writes now, in tokens a second, while it writes.
+    var speed: Double?
+
+    /// The server's count of the tokens it has written since it started, from `/status`.
+    nonisolated static func written(in status: Data) -> Int? {
+        (try? JSONDecoder().decode(Status.self, from: status))?.metrics?.decode_output_tokens
+    }
+
+    /// The work `status` reports, its tokens counted from `base`, the server's count as the turn
+    /// began, and its speed from `last`, the work as reported `elapsed` seconds before. The
+    /// request is the turn's that is not in the background, as a title's is.
+    nonisolated static func reported(_ status: Data, base: Int, last: AgentWork?, elapsed: Double) -> AgentWork? {
+        guard let status = try? JSONDecoder().decode(Status.self, from: status) else { return nil }
+        let tokens = max((status.metrics?.decode_output_tokens ?? base) - base, 0)
+        let request = status.active_requests?.first { $0.priority != "background" }
+        let stage: Stage = switch request?.phase {
+        case nil: .idle
+        case "queued"?: .waiting("Queued")
+        case "waiting_resources"?: .waiting("Waiting for memory")
+        case "waiting_prefix"?: .waiting("Queued")
+        case "prefill"?: .reading(request?.prompt_processed ?? 0, of: request?.prompt_tokens ?? 0)
+        default: .writing
+        }
+        var speed: Double?
+        if stage == .writing, let last, last.stage == .writing, elapsed > 0.2, tokens > last.tokens {
+            speed = Double(tokens - last.tokens) / elapsed
+        } else if stage == .writing {
+            speed = last?.speed
+        }
+        return AgentWork(stage: stage, tokens: tokens, speed: speed)
+    }
+
+    private struct Status: Decodable {
+        struct Metrics: Decodable { let decode_output_tokens: Int? }
+        struct Request: Decodable {
+            let phase: String?
+            let priority: String?
+            let prompt_tokens: Int?
+            let prompt_processed: Int?
+        }
+        let metrics: Metrics?
+        let active_requests: [Request]?
+    }
 }
 
 /// What OpenCode's event stream (`/api/event`) tells of a session, as the app reads it.

@@ -228,6 +228,13 @@ final class AgentService {
                     var iterator = events.makeAsyncIterator()
                     // The stream is open before the prompt goes, so that none of the turn is missed.
                     while let event = try await iterator.next() { if event == .connected { break } }
+                    // What the server is doing shows once a second while the turn runs, counted
+                    // from what it had written as the turn began.
+                    let base = await Self.status(of: target).flatMap(AgentWork.written(in:))
+                    let watcher = base.map { base in
+                        Task { await Self.watch(target, from: base) { continuation.yield(.init(update: .work($0))) } }
+                    }
+                    defer { watcher?.cancel() }
                     if let turn = try await client.prompt(session, text: text, files: attached) {
                         continuation.yield(.init(update: .turn(turn)))
                     }
@@ -261,9 +268,13 @@ final class AgentService {
                             continuation.yield(.init(reasoningTokens: reasoningTokens))
                         case .finished(_, let error):
                             if let error { throw Failure(errorDescription: error) }
-                            // How fast the model wrote, as Splash measures it (its /status), the
-                            // figure its own chat shows.
-                            if let speed = await Self.generationSpeed(of: target) {
+                            // How fast the model wrote in the turn, as its status said while it
+                            // wrote, the figure Splash's own chat shows of a reply; for a turn too
+                            // short to tell, the server's own average.
+                            watcher?.cancel()
+                            var speed = await watcher?.value ?? nil
+                            if speed == nil { speed = await Self.generationSpeed(of: target) }
+                            if let speed {
                                 continuation.yield(.init(tokensPerSecond: speed))
                             }
                             return continuation.finish()
@@ -284,11 +295,49 @@ final class AgentService {
 
     /// The decoding speed the model's server measures now, tokens a second; nil where it doesn't say.
     nonisolated static func generationSpeed(of target: ChatTarget) async -> Double? {
+        await status(of: target).flatMap { Server.report($0)?.activity.generation }
+    }
+
+    /// The body of the model's server's `/status`; nil where it has none, as a server not Splash.
+    nonisolated static func status(of target: ChatTarget, timeout: TimeInterval = 3) async -> Data? {
         var request = URLRequest(url: target.url.appending(path: "status"))
-        request.timeoutInterval = 3
+        request.timeoutInterval = timeout
         if let key = target.apiKey, !key.isEmpty { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
-        guard let (data, _) = try? await URLSession.shared.data(for: request) else { return nil }
-        return Server.report(data)?.activity.generation
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return data
+    }
+
+    /// Tells `report` what the model's server does, once a second, its tokens counted from `base`,
+    /// until cancelled; then gives how fast the model wrote all the while it wrote, in tokens a
+    /// second, nil for a turn too short to tell. The speed it reports is over the last few seconds
+    /// it wrote, which a second alone, between two statuses, says unevenly.
+    nonisolated static func watch(_ target: ChatTarget, from base: Int, every interval: Duration = .seconds(1),
+                                  over span: Duration = .seconds(3), report: @Sendable (AgentWork) -> Void) async -> Double? {
+        var writing: [(work: AgentWork, at: ContinuousClock.Instant)] = []
+        var (written, time) = (0, 0.0)
+        while !Task.isCancelled {
+            try? await Task.sleep(for: interval)
+            guard !Task.isCancelled, let data = await status(of: target, timeout: 2) else { continue }
+            let now = ContinuousClock.now
+            let previous = writing.last
+            writing.removeAll { now - $0.at > span + interval / 2 }
+            let first = writing.first
+            let elapsed = first.map { (now - $0.at) / .seconds(1) } ?? 0
+            guard let work = AgentWork.reported(data, base: base, last: first?.work, elapsed: elapsed) else { continue }
+            if work.stage == .writing {
+                // From one status to the next while it wrote all the way.
+                if let previous {
+                    written += max(work.tokens - previous.work.tokens, 0)
+                    time += (now - previous.at) / .seconds(1)
+                }
+                writing.append((work, now))
+            } else {
+                writing.removeAll()
+            }
+            if !Task.isCancelled { report(work) }
+        }
+        return time >= 1.5 && written > 0 ? Double(written) / time : nil
     }
 
     /// Answers the agent's question `request`.

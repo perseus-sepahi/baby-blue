@@ -88,6 +88,8 @@ PINNED_OPENCODE = {
 # What OpenCode, a Bun program, needs under the hardened runtime: JavaScript
 # compiles to code at run time.
 OPENCODE_ENTITLEMENTS = ROOT / "dev/tools/opencode.entitlements"
+# What the app itself needs under the hardened runtime: the microphone (Lagoon).
+APP_ENTITLEMENTS = ROOT / "dev/tools/lagoon.entitlements"
 # The app's own resources, the Chat's transcript page among them: the bundle
 # SwiftPM builds beside the executable, which the app reads from
 # Contents/Resources (Bundle.resources, app/Sources/Splash/WebPage.swift).
@@ -155,6 +157,9 @@ def info_plist(version, build, macos_min):
         "LSMinimumSystemVersion": macos_min,
         "LSApplicationCategoryType": "public.app-category.developer-tools",
         "NSHighResolutionCapable": True,
+        # Lagoon's dictation and Talk: macOS shows this as it asks for the microphone.
+        "NSMicrophoneUsageDescription": f"{APP_NAME} listens only while you dictate or talk to it. "
+        "What you say stays on this Mac.",
         # The app's chat, health and status requests go to its own server,
         # over plain HTTP on 127.0.0.1.
         "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
@@ -225,10 +230,13 @@ def compile_icon(resources, macos_min):
 
 def copy_resources(products, resources):
     """Copy the app's resource bundle, which SwiftPM built into products, into
-    resources: a bundle at the .app's root would leave it unsealed."""
+    resources: a bundle at the .app's root would leave it unsealed. FluidAudio's
+    resource bundles go beside it, where their Bundle.module looks (Lagoon)."""
     shutil.copytree(
         products / RESOURCE_BUNDLE, resources / RESOURCE_BUNDLE, symlinks=True
     )
+    for bundle in sorted(products.glob("FluidAudio_*.bundle")):
+        shutil.copytree(bundle, resources / bundle.name, symlinks=True)
 
 
 def add_sparkle(frameworks, framework):
@@ -341,6 +349,10 @@ ACKNOWLEDGEMENTS = (
     ("OpenCode (MIT)", "dev/licenses/opencode-LICENSE"),
     ("Sparkle (MIT)", "dev/licenses/sparkle-LICENSE"),
     ("SwiftTerm (MIT)", "dev/licenses/swiftterm-LICENSE"),
+    ("FluidAudio (Apache License 2.0)", "dev/licenses/fluidaudio-LICENSE"),
+    ("KaTeX (MIT), which draws math in the Chat", "dev/licenses/katex-LICENSE"),
+    ("text-processing-rs, in FluidAudio (Apache License 2.0)", "dev/licenses/text-processing-rs-LICENSE"),
+    ("Voice models", "dev/licenses/voice-models-NOTICE"),
 )
 
 
@@ -414,7 +426,8 @@ def sign(app, identity):
     for helper in SPARKLE_HELPERS:
         codesign(sparkle / helper, identity, *hardened)
     codesign(sparkle, identity, *hardened)
-    codesign(app, identity, *hardened)
+    app_entitlements = ("--entitlements", str(APP_ENTITLEMENTS)) if hardened else ()
+    codesign(app, identity, *hardened, *app_entitlements)
     for binary in binaries:
         subprocess.run(["codesign", "--verify", "--strict", str(binary)], check=True)
     subprocess.run(
