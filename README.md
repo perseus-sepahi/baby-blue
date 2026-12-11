@@ -25,7 +25,7 @@ agent. It is a fork of Splash's desktop app, free and open source under the Apac
 - **A working line** under every reply: what the model or agent is doing now, its tokens and its
   speed, so a long turn never looks stalled.
 
-New since 0.8.4, in the next release:
+New in 0.9.0:
 
 - **Voice**, all on your Mac: replies read aloud with neural voices (eight of Kokoro's best,
   American and British, women and men, each to try in Settings › Voice), dictation (⇧⌘D) and
