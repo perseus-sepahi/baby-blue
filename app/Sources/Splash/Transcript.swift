@@ -1,4 +1,4 @@
-// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): tool calls, permission questions, what the agent does as it works and the reply read aloud go to the page.
+// Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): tool calls, permission questions, what the agent does as it works and the reply read aloud go to the page.
 import SwiftUI
 import WebKit
 
@@ -11,14 +11,14 @@ import WebKit
 final class Transcript {
     /// What Ask Again asks of the app.
     var askAgain: () -> Void = {}
-    /// The answer to the agent's question (Lagoon).
+    /// The answer to the agent's question (Baby Blue).
     var answer: (AgentClient.Decision) -> Void = { _ in }
-    /// A reply's speaker button: read it aloud, or stop (Lagoon).
+    /// A reply's speaker button: read it aloud, or stop (Baby Blue).
     var speak: (UUID) -> Void = { _ in }
-    /// The pointer came over a speaker button: the voice loads, to start at once (Lagoon).
+    /// The pointer came over a speaker button: the voice loads, to start at once (Baby Blue).
     var warmVoice: () -> Void = {}
     /// The reply being read aloud, and whether nothing of it is heard yet, which the page marks
-    /// (Lagoon).
+    /// (Baby Blue).
     private var speaking = Speaking(id: nil, preparing: false)
 
     struct Speaking: Encodable, Equatable {
@@ -56,7 +56,7 @@ final class Transcript {
     }
 
     /// Marks `id` as the reply being read aloud, none for nil, `preparing` while nothing of it is
-    /// heard yet (Lagoon).
+    /// heard yet (Baby Blue).
     func showSpeaking(_ id: UUID?, preparing: Bool = false) {
         let now = Speaking(id: id, preparing: id != nil && preparing)
         guard now != speaking else { return }
@@ -165,13 +165,13 @@ struct TranscriptMessage: Encodable, Equatable {
     let error: String?
     /// The line over a reply, if it has one.
     let line: ReplyLine?
-    /// The line under an agent's reply while it works (Lagoon).
+    /// The line under an agent's reply while it works (Baby Blue).
     let work: ReplyLine?
     /// Whether the reply streams.
     let live: Bool
     /// The model that answered, how fast, and whether it was stopped.
     let details: String
-    /// The agent's tool calls, and what it asks before one acts (Lagoon).
+    /// The agent's tool calls, and what it asks before one acts (Baby Blue).
     let tools: [ToolCall]
     let permission: Permission?
 
@@ -275,7 +275,7 @@ extension ReplyLine {
 }
 
 extension ReplyLine {
-    /// The line under an agent's reply while its turn runs (Lagoon), so that a turn that shows
+    /// The line under an agent's reply while its turn runs (Baby Blue), so that a turn that shows
     /// nothing new for a while still shows it works: what it does now, as the model's server and
     /// the agent say, the tokens the model has written in the turn and how fast it writes now, and
     /// the seconds since it was asked, which the page counts. Nil for a reply that doesn't stream,

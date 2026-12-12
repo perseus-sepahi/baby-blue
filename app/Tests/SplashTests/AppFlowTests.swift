@@ -1,4 +1,4 @@
-// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): SPLASH_APP_TEXT_ONLY.
+// Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): SPLASH_APP_TEXT_ONLY.
 import Darwin
 import Foundation
 import SwiftUI
@@ -12,7 +12,7 @@ import Testing
 /// the port it serves on, `SPLASH_APP_DOWNLOAD` a model to download, cancel and download again, and
 /// `SPLASH_APP_SNAPSHOTS` a folder for the windows it renders on the way. `SPLASH_APP_TEXT_ONLY`
 /// names the models of `SPLASH_APP_MODELS` that start with Text only (`--language-only`), such as
-/// a GGUF whose vision projector the runtime doesn't recognize. (Added by the Lagoon fork.)
+/// a GGUF whose vision projector the runtime doesn't recognize. (Added by the Baby Blue fork.)
 enum AppFlow {
     static let environment = ProcessInfo.processInfo.environment
     static let models = environment["SPLASH_APP_MODELS"]

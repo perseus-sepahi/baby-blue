@@ -1,4 +1,4 @@
-// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): the log folder comes from Brand.
+// Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): the log folder comes from Brand.
 import AppKit
 import Darwin
 import Foundation

@@ -1,4 +1,4 @@
-// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): tool calls, permission cards and the line
+// Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): tool calls, permission cards and the line
 // that says what the agent does as it works.
 // The Chat's transcript: the open conversation as the app sends it (Transcript.swift). The app
 // calls page.setup once the page has loaded, show with the whole conversation when it changes, and
@@ -127,7 +127,7 @@ const transcript = (() => {
     view.pace.to({text: message.text, reasoning: message.reasoning}, message.live);
   }
 
-  // Lagoon: the agent's tool calls, each a row that opens to what it gave back.
+  // Baby Blue: the agent's tool calls, each a row that opens to what it gave back.
   const toolWords = {
     read: 'Read', glob: 'Listed files', grep: 'Searched files', webfetch: 'Read page', websearch: 'Searched the web',
     edit: 'Edited', write: 'Wrote', shell: 'Ran', question: 'Asked'
@@ -162,7 +162,7 @@ const transcript = (() => {
     }));
   }
 
-  // Lagoon: what the agent asks before a tool acts, with the answers.
+  // Baby Blue: what the agent asks before a tool acts, with the answers.
   function drawPermission(element, message) {
     const box = element.querySelector('.permission');
     const ask = message.permission;
@@ -228,7 +228,7 @@ const transcript = (() => {
     drawThought(view);
   }
 
-  // Lagoon: the line under an agent's reply while its turn runs, so that a turn that shows nothing
+  // Baby Blue: the line under an agent's reply while its turn runs, so that a turn that shows nothing
   // new for a while still shows it works: a dot that breathes, what it does, the tokens the model
   // has written and how fast, and the seconds since it was asked, which the page counts.
   function drawWork(element, message) {
@@ -324,7 +324,7 @@ const transcript = (() => {
     }
   });
 
-  // Lagoon: the pointer over a speaker button has the voice load, at most twice a minute, so
+  // Baby Blue: the pointer over a speaker button has the voice load, at most twice a minute, so
   // that reading starts as it is clicked.
   let warmed = 0;
   messages.addEventListener('pointerover', event => {
@@ -333,7 +333,7 @@ const transcript = (() => {
     page.post({warmVoice: true});
   });
 
-  // Lagoon: the reply read aloud, its speaker button a stop button while it is, pulsing until
+  // Baby Blue: the reply read aloud, its speaker button a stop button while it is, pulsing until
   // it is heard; none for a null id.
   let spoken = {id: null, preparing: false};
   function speaking(state) {

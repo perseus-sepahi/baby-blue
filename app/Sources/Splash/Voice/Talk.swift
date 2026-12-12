@@ -1,4 +1,4 @@
-// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+// Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0); see NOTICE.
 @preconcurrency import AVFoundation
 import FluidAudio
 import Foundation
@@ -44,17 +44,17 @@ actor SileroDetector: SpeechDetector {
     }
 }
 
-/// Talk's sound: what the microphone hears, and Lagoon's voice, and whether Apple's echo
+/// Talk's sound: what the microphone hears, and Baby Blue's voice, and whether Apple's echo
 /// cancellation keeps the one out of the other.
 @MainActor
 protocol TalkSound: SoundInput, AudioOutput {
-    /// Whether Lagoon's own voice is taken out of what the microphone hears: without it, Talk
-    /// listens only while Lagoon is quiet.
+    /// Whether Baby Blue's own voice is taken out of what the microphone hears: without it, Talk
+    /// listens only while Baby Blue is quiet.
     var echoCancelled: Bool { get }
 }
 
-/// What Lagoon notes of its voice's audio, for a problem to be told from afar:
-/// ~/Library/Logs/Lagoon/voice.log.
+/// What Baby Blue notes of its voice's audio, for a problem to be told from afar:
+/// ~/Library/Logs/Baby Blue/voice.log.
 enum VoiceLog {
     static func write(_ line: String) {
         let folder = URL.libraryDirectory.appending(path: "Logs/\(Brand.folder)", directoryHint: .isDirectory)
@@ -77,12 +77,12 @@ enum VoiceLog {
     }
 }
 
-/// One audio engine for Talk, the microphone and Lagoon's voice on it, with Apple's voice
+/// One audio engine for Talk, the microphone and Baby Blue's voice on it, with Apple's voice
 /// processing on its input: its echo cancellation takes out what the engine itself plays, so
-/// Lagoon doesn't hear itself and can be interrupted by voice. Where voice processing won't start
+/// Baby Blue doesn't hear itself and can be interrupted by voice. Where voice processing won't start
 /// (Core Audio's -10875 on a Mac in December 2026), it tries again with the microphone wired into
 /// the graph through a silent mixer, and failing that, runs without it: the microphone on an
-/// engine of its own, the voice on the usual player, and Talk listening only while Lagoon is quiet.
+/// engine of its own, the voice on the usual player, and Talk listening only while Baby Blue is quiet.
 @MainActor
 final class TalkAudio: TalkSound {
     private var engine = AVAudioEngine()
@@ -99,7 +99,7 @@ final class TalkAudio: TalkSound {
         let errorDescription: String?
     }
 
-    /// Where voice processing failed both ways: this microphone, this macOS and this Lagoon. Talk
+    /// Where voice processing failed both ways: this microphone, this macOS and this Baby Blue. Talk
     /// doesn't try it again there, which cost a second or two each time and could leave the
     /// microphone unready, until one of them changes.
     nonisolated static let failedKey = "voice.echoCancellationFailed"
@@ -112,12 +112,12 @@ final class TalkAudio: TalkSound {
         self.setup = setup
     }
 
-    /// The microphone, macOS and Lagoon Talk runs with now.
+    /// The microphone, macOS and Baby Blue Talk runs with now.
     static func setup() -> String {
         let microphone = AVCaptureDevice.default(for: .audio)?.uniqueID ?? "no microphone"
         let info = Bundle.main.infoDictionary ?? [:]
         let app = "\(info["CFBundleShortVersionString"] ?? "?") (\(info["CFBundleVersion"] ?? "?"))"
-        return "\(microphone); \(ProcessInfo.processInfo.operatingSystemVersionString); Lagoon \(app)"
+        return "\(microphone); \(ProcessInfo.processInfo.operatingSystemVersionString); Baby Blue \(app)"
     }
 
     /// Whether echo cancellation is tried: not where it has failed before.
@@ -139,7 +139,7 @@ final class TalkAudio: TalkSound {
             }
             defaults.set(setup, forKey: Self.failedKey)
         } else {
-            VoiceLog.write("Talk: echo cancellation failed here before; not tried until the microphone, macOS or Lagoon changes")
+            VoiceLog.write("Talk: echo cancellation failed here before; not tried until the microphone, macOS or Baby Blue changes")
         }
         // Without voice processing: the microphone alone here, the voice on the usual player. Just
         // after voice processing let go, the microphone can be unready a moment (!dev): tried
@@ -163,7 +163,7 @@ final class TalkAudio: TalkSound {
         }
         self.player = player
         echoCancelled = false
-        VoiceLog.write("Talk: running without echo cancellation; listening while Lagoon is quiet")
+        VoiceLog.write("Talk: running without echo cancellation; listening while Baby Blue is quiet")
     }
 
     private func startProcessed(into samples: HeardSamples, wired: Bool) throws {
@@ -173,7 +173,7 @@ final class TalkAudio: TalkSound {
         // Other apps' sound stays as loud as it was.
         input.voiceProcessingOtherAudioDuckingConfiguration = .init(enableAdvancedDucking: false, duckingLevel: .min)
         let inputFormat = input.outputFormat(forBus: 0)
-        guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else { throw Failure(errorDescription: "Lagoon can't find a microphone.") }
+        guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else { throw Failure(errorDescription: "Baby Blue can't find a microphone.") }
         VoiceLog.write("Talk: voice processing input \(inputFormat), output \(engine.outputNode.outputFormat(forBus: 0))")
         engine.attach(node)
         engine.connect(node, to: engine.mainMixerNode, format: format)
@@ -195,7 +195,7 @@ final class TalkAudio: TalkSound {
     private func startPlain(into samples: HeardSamples) throws {
         let input = engine.inputNode
         let inputFormat = input.outputFormat(forBus: 0)
-        guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else { throw Failure(errorDescription: "Lagoon can't find a microphone.") }
+        guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else { throw Failure(errorDescription: "Baby Blue can't find a microphone.") }
         input.installTap(onBus: 0, bufferSize: 4096, format: inputFormat, block: try AudioCallbacks.tap(inputFormat, into: samples))
         engine.prepare()
         try engine.start()
@@ -231,7 +231,7 @@ final class TalkAudio: TalkSound {
         if !node.isPlaying { node.play() }
     }
 
-    /// Stops what Lagoon says, at once; the microphone goes on.
+    /// Stops what Baby Blue says, at once; the microphone goes on.
     func stopPlayback() {
         if let player {
             player.stopPlayback()
@@ -253,16 +253,16 @@ final class TalkAudio: TalkSound {
     }
 }
 
-/// A spoken conversation in the open chat: Lagoon listens, notices when the user has stopped, sends
+/// A spoken conversation in the open chat: Baby Blue listens, notices when the user has stopped, sends
 /// what was said as a message, reads the reply aloud as it streams (`VoiceService`), and listens
 /// again.
 ///
 /// - The user's turn starts after about half a second of speech (two chunks Silero finds likely),
 ///   and ends after about 0.8 s of silence (three chunks it doesn't), or at 25 s.
-/// - Speech while Lagoon speaks stops its voice, never the agent; what is then said is sent once
-///   the reply has ended. With interrupting by voice off, the microphone is ignored while Lagoon
+/// - Speech while Baby Blue speaks stops its voice, never the agent; what is then said is sent once
+///   the reply has ended. With interrupting by voice off, the microphone is ignored while Baby Blue
 ///   speaks.
-/// - While a permission card asks, the microphone is ignored, and Lagoon says once that it needs
+/// - While a permission card asks, the microphone is ignored, and Baby Blue says once that it needs
 ///   the user's OK on screen.
 @MainActor @Observable
 final class Talk {
@@ -294,9 +294,9 @@ final class Talk {
         var stopSpeaking: @MainActor () -> Void
         /// The permission card open, if one is.
         var asking: @MainActor () -> String?
-        /// Says `text` aloud, as Lagoon's notice of a card.
+        /// Says `text` aloud, as Baby Blue's notice of a card.
         var say: @MainActor (String) -> Void
-        /// Whether speech may interrupt Lagoon's voice.
+        /// Whether speech may interrupt Baby Blue's voice.
         var interrupts: @MainActor () -> Bool
         /// Why a message couldn't be sent.
         var problem: @MainActor (String) -> Void
@@ -346,7 +346,7 @@ final class Talk {
         loop = Task { [weak self] in await self?.run() }
     }
 
-    /// Ends the conversation: the microphone off, and Lagoon's voice with it.
+    /// Ends the conversation: the microphone off, and Baby Blue's voice with it.
     func end() {
         guard active else { return }
         active = false
@@ -364,7 +364,7 @@ final class Talk {
             level = min(loudness * 8, 1)
             pending += more
             await sendQueued()
-            // A card asking: nothing is heard, and Lagoon says so once.
+            // A card asking: nothing is heard, and Baby Blue says so once.
             if let card = hooks.asking() {
                 pending.removeAll()
                 resetTurn()
@@ -404,7 +404,7 @@ final class Talk {
             if speechChunks >= Self.startChunks {
                 inSpeech = true
                 utterance = before + utterance
-                // Speech while Lagoon speaks: its voice stops, never the agent.
+                // Speech while Baby Blue speaks: its voice stops, never the agent.
                 if hooks.speaking() { hooks.stopSpeaking() }
             }
         } else {
@@ -427,7 +427,7 @@ final class Talk {
             if hooks.replying() {
                 queuedText = [queuedText, text].compactMap { $0 }.joined(separator: " ")
             } else if !hooks.send(text) {
-                hooks.problem("Lagoon couldn't send what you said. Is the model running?")
+                hooks.problem("Baby Blue couldn't send what you said. Is the model running?")
             }
         }
         refresh()
@@ -437,7 +437,7 @@ final class Talk {
     private func sendQueued() async {
         guard let text = queuedText, !hooks.replying() else { return }
         queuedText = nil
-        if !hooks.send(text) { hooks.problem("Lagoon couldn't send what you said. Is the model running?") }
+        if !hooks.send(text) { hooks.problem("Baby Blue couldn't send what you said. Is the model running?") }
     }
 
     private func resetTurn() {

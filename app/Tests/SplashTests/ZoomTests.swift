@@ -1,4 +1,4 @@
-// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+// Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0); see NOTICE.
 
 import AppKit
 import Testing
@@ -26,7 +26,7 @@ struct ZoomTests {
     }
 
     @Test func theZoomIsKeptAndDrawsTheConversationLarger() async throws {
-        let fake = try FakeRuntime("lagoon-zoom", launcher: "chat_server")
+        let fake = try FakeRuntime("babyblue-zoom", launcher: "chat_server")
         defer { try? FileManager.default.removeItem(at: fake.root) }
         let state = fake.state()
         defer { state.quit() }

@@ -1,4 +1,4 @@
-// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): the app's name and its own folders come from Brand.
+// Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): the app's name and its own folders come from Brand.
 import AppKit
 import SwiftUI
 
@@ -20,7 +20,7 @@ struct SplashApp: App {
             MenuBarPanel()
                 .environment(state)
         } label: {
-            Image(nsImage: LagoonMark.menuBarImage(serving: state.server.answers))
+            Image(nsImage: AppMark.menuBarImage(serving: state.server.answers))
                 .accessibilityLabel(Brand.name)
         }
         .menuBarExtraStyle(.window)
@@ -96,7 +96,7 @@ struct SplashCommands: Commands {
             Button("Chat") { inWindow { state.section = .chat } }
                 .keyboardShortcut("2")
                 .disabled(!state.available)
-            // Lagoon: the Chat's words larger and smaller; the keys are taken first by
+            // Baby Blue: the Chat's words larger and smaller; the keys are taken first by
             // `watchZoomKeys`, which takes ⌘= as ⌘+.
             Divider()
             Button("Zoom In") { state.zoomIn() }
@@ -140,10 +140,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let updates = Updates()
     /// The question a quit of the user's asks.
     private let question = QuitQuestion()
-    /// The zoom keys' watch (Lagoon).
+    /// The zoom keys' watch (Baby Blue).
     private var zoomKeys: Any?
 
     override convenience init() {
+        // What the app kept as Lagoon, under its name now, before anything reads it (Baby Blue).
+        Renamed.takeOver()
         guard let runtime = Runtime.locate() else {
             let alert = NSAlert()
             alert.messageText = "\(Brand.name) is damaged"
@@ -214,6 +216,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// drafts, and an API key typed into the Keychain.
     func applicationWillTerminate(_ notification: Notification) {
         state.voice.stop()
+        // An update left in Lagoon's bundle starts as Baby Blue's next time.
+        Renamed.renameBundle()
         state.draft.save()
         state.chats.flush()
         state.keepKey()

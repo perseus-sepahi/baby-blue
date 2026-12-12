@@ -1,10 +1,10 @@
-// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+// Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0); see NOTICE.
 import AVFoundation
 import AppKit
 import Foundation
 import Observation
 
-/// Lagoon's voice as the app uses it: the user's settings, the models (downloaded once, on first
+/// Baby Blue's voice as the app uses it: the user's settings, the models (downloaded once, on first
 /// use, after asking), and reading aloud: a reply on request, from the speaker button under it,
 /// or every reply as it streams when Read Replies Aloud is on. Esc stops reading, and so do
 /// another chat, a new message and quitting. Kokoro leaves memory after five idle minutes.
@@ -37,7 +37,7 @@ final class VoiceService {
     static let speeds: ClosedRange<Double> = 0.8...1.4
     /// What `voice` says when Settings plays it.
     static func sample(_ voice: Voice) -> String {
-        "Hi, I'm \(voice.name). I can read Lagoon's replies aloud, right here on your Mac."
+        "Hi, I'm \(voice.name). I can read Baby Blue's replies aloud, right here on your Mac."
     }
     /// How long Kokoro stays in memory once nothing is read.
     static let idle: Duration = .seconds(300)
@@ -75,13 +75,13 @@ final class VoiceService {
     /// The spoken conversation under way.
     private(set) var talk: Talk?
     var talking: Bool { talk?.active == true }
-    /// Whether speaking interrupts Lagoon's voice in Talk; off, the microphone waits while it speaks.
+    /// Whether speaking interrupts Baby Blue's voice in Talk; off, the microphone waits while it speaks.
     var interruptsByVoice: Bool {
         didSet { defaults.set(interruptsByVoice, forKey: Keys.interrupts) }
     }
     @ObservationIgnored private var talkAudio: (any TalkSound)?
-    /// Whether Talk takes Lagoon's voice out of what it hears; without it, it listens only while
-    /// Lagoon is quiet.
+    /// Whether Talk takes Baby Blue's voice out of what it hears; without it, it listens only while
+    /// Baby Blue is quiet.
     private(set) var talkEchoCancelled = true
     @ObservationIgnored private let makeDetector: @MainActor (URL) -> any SpeechDetector
     @ObservationIgnored private let makeTalkAudio: @MainActor () -> any TalkSound
@@ -91,7 +91,7 @@ final class VoiceService {
         didSet { defaults.set(readAloud, forKey: Keys.readAloud) }
     }
 
-    /// The download Lagoon asks about, as a sheet, and what it was asked for.
+    /// The download Baby Blue asks about, as a sheet, and what it was asked for.
     var offered: VoicePack?
     @ObservationIgnored private var afterDownload: (() -> Void)?
 
@@ -149,7 +149,7 @@ final class VoiceService {
         defaults.removeObject(forKey: "voice.hearing")
     }
 
-    /// Lagoon's hearer, made once.
+    /// Baby Blue's hearer, made once.
     private func currentHearer() -> any Hearer {
         if let hearer { return hearer }
         let made = makeHearer(models.directory(.englishHear))
@@ -157,7 +157,7 @@ final class VoiceService {
         return made
     }
 
-    /// Whether Lagoon may use the microphone, asking macOS the first time.
+    /// Whether Baby Blue may use the microphone, asking macOS the first time.
     static func microphonePermission() async -> Bool {
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized: return true
@@ -166,7 +166,7 @@ final class VoiceService {
         }
     }
 
-    static let microphoneRefused = "Lagoon can't use the microphone. Allow it in System Settings › Privacy & Security › Microphone."
+    static let microphoneRefused = "Baby Blue can't use the microphone. Allow it in System Settings › Privacy & Security › Microphone."
 
     // MARK: - Dictation
 
@@ -193,7 +193,7 @@ final class VoiceService {
             dictationProblem = Self.microphoneRefused
             return
         }
-        // What is read aloud stops: Lagoon mustn't hear itself.
+        // What is read aloud stops: Baby Blue mustn't hear itself.
         stop()
         unloading?.cancel()
         let listener = Listener(hearer: currentHearer(), input: makeInput?())
@@ -251,7 +251,7 @@ final class VoiceService {
             stopSpeaking: { [weak self] in self?.stop() },
             asking: app.asking,
             say: { [weak self] text in self?.speaker?.speak(text, as: UUID()) },
-            // Interrupting by voice needs echo cancellation, or Lagoon would interrupt itself.
+            // Interrupting by voice needs echo cancellation, or Baby Blue would interrupt itself.
             interrupts: { [weak self, weak audio] in (self?.interruptsByVoice ?? true) && (audio?.echoCancelled ?? false) },
             problem: { [weak self] in self?.dictationProblem = $0 })
         let notice = "I need your OK on screen."
@@ -269,7 +269,7 @@ final class VoiceService {
         }
     }
 
-    /// Ends the conversation: the microphone off, Lagoon's voice stopped and back on its usual way out.
+    /// Ends the conversation: the microphone off, Baby Blue's voice stopped and back on its usual way out.
     func endTalk() {
         talk?.end()
         talk = nil

@@ -1,4 +1,4 @@
-// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+// Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0); see NOTICE.
 
 import Foundation
 import Testing
@@ -27,7 +27,7 @@ struct SkillTests {
         try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
         try Self.haiku.write(to: source.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
         try "extra".write(to: source.appending(path: "examples.md"), atomically: true, encoding: .utf8)
-        let store = SkillStore(folder: root.appending(path: "Lagoon/Skills", directoryHint: .isDirectory))
+        let store = SkillStore(folder: root.appending(path: "Baby Blue/Skills", directoryHint: .isDirectory))
         let installed = try store.install(from: source)
         #expect(store.skills.map(\.name) == ["haiku-writer"])
         #expect(FileManager.default.fileExists(atPath: installed.folder.appending(path: "examples.md").path))
@@ -49,7 +49,7 @@ struct SkillTests {
                                            .init(action: "skill", resource: "memo-style", effect: "deny")])
         #expect(store.rules(using: ["memo-style"]).allSatisfy { $0.effect == "allow" })
         // Kept for the next launch.
-        let again = SkillStore(folder: root.appending(path: "Lagoon/Skills", directoryHint: .isDirectory))
+        let again = SkillStore(folder: root.appending(path: "Baby Blue/Skills", directoryHint: .isDirectory))
         #expect(again.everywhere == ["haiku-writer"])
         // Not a skill: said why.
         #expect(throws: Skill.Failure.self) { try store.install(from: root.appending(path: "source")) }
@@ -58,13 +58,13 @@ struct SkillTests {
     @Test func theConfigNamesTheSkillsAndTheInstructions() throws {
         var configuration = AgentConfiguration(server: URL(string: "http://127.0.0.1:8000")!, model: "M", apiKey: nil,
                                                context: nil, acceptsImages: false)
-        configuration.skillsFolder = "/Lagoon/Skills"
-        configuration.instructionsFile = "/Lagoon/Instructions.md"
+        configuration.skillsFolder = "/Baby Blue/Skills"
+        configuration.instructionsFile = "/Baby Blue/Instructions.md"
         var config = try #require(try JSONSerialization.jsonObject(with: configuration.json) as? [String: Any])
-        #expect(config["skills"] as? [String] == ["/Lagoon/Skills"])
+        #expect(config["skills"] as? [String] == ["/Baby Blue/Skills"])
         #expect(config["instructions"] == nil)
         configuration.instructions = "Call me Reza."
         config = try #require(try JSONSerialization.jsonObject(with: configuration.json) as? [String: Any])
-        #expect(config["instructions"] as? [String] == ["/Lagoon/Instructions.md"])
+        #expect(config["instructions"] as? [String] == ["/Baby Blue/Instructions.md"])
     }
 }

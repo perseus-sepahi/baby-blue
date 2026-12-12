@@ -1,4 +1,4 @@
-// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): replies come from the agent (AgentService) where there is one, with tool calls and questions; document attachments
+// Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): replies come from the agent (AgentService) where there is one, with tool calls and questions; document attachments
 import Foundation
 import Observation
 
@@ -27,9 +27,9 @@ struct ChatMessage: Codable, Identifiable, Equatable, Sendable {
     var error: String?
     /// Whether the user, or a switch of models, stopped the answer.
     var stopped: Bool?
-    /// The agent's tool calls on the way to the answer, in the order made (Lagoon).
+    /// The agent's tool calls on the way to the answer, in the order made (Baby Blue).
     var tools: [ToolCall]?
-    /// The user's message OpenCode took for the turn the answer ends, by which it is undone (Lagoon).
+    /// The user's message OpenCode took for the turn the answer ends, by which it is undone (Baby Blue).
     var turn: String?
 
     /// Whether the answer holds nothing to send back to the model.
@@ -40,7 +40,7 @@ struct ChatMessage: Codable, Identifiable, Equatable, Sendable {
 /// its own in the attachments folder (`ChatStore.attachments`), not inside its conversation's file,
 /// and read as a request or the transcript needs it.
 struct Attachment: Codable, Identifiable, Equatable, Sendable {
-    /// A document is the text of one, which the app converted (Lagoon, `DocumentText`).
+    /// A document is the text of one, which the app converted (Baby Blue, `DocumentText`).
     enum Kind: String, Codable, Sendable { case image, pdf, document }
 
     var id = UUID()
@@ -88,9 +88,9 @@ struct Conversation: Codable, Identifiable, Equatable {
     var messages: [ChatMessage] = []
     /// When it was pinned to the top of the list; nil where it is not.
     var pinned: Date?
-    /// The project it is in; nil for General (Lagoon).
+    /// The project it is in; nil for General (Baby Blue).
     var project: UUID?
-    /// How its agent works: a chat, or code in its project's folder; nil for a chat (Lagoon).
+    /// How its agent works: a chat, or code in its project's folder; nil for a chat (Baby Blue).
     var mode: ChatMode?
 
     /// The files its attachments are kept in, by name in the attachments' folder
@@ -121,10 +121,10 @@ final class ChatStore {
         let asked: Date
         var thinking: Date?
         var read: Double?
-        /// What the agent asks before a tool acts, until it is answered (Lagoon).
+        /// What the agent asks before a tool acts, until it is answered (Baby Blue).
         var permission: PermissionRequest?
         /// Whether the agent answers, which says what it does as it works, by `work` and `latest`
-        /// (Lagoon).
+        /// (Baby Blue).
         var agent = false
         /// What the model's server does for the turn, as it last said.
         var work: AgentWork?
@@ -170,20 +170,20 @@ final class ChatStore {
     }
 
     private(set) var conversations: [Conversation] = []
-    /// The agent replies come through where it has one (Lagoon); the server's chat completions
+    /// The agent replies come through where it has one (Baby Blue); the server's chat completions
     /// otherwise.
     @ObservationIgnored var agent: AgentService?
     /// The project a new chat joins, and the folder and instructions a chat's agent works with
-    /// (Lagoon).
+    /// (Baby Blue).
     @ObservationIgnored var openProject: () -> UUID? = { nil }
-    /// The mode a new chat starts in (Lagoon).
+    /// The mode a new chat starts in (Baby Blue).
     var newMode = ChatMode.chat
     @ObservationIgnored var place: (Conversation) -> AgentPlace? = { _ in nil }
-    /// What reads replies aloud as they stream (Lagoon).
+    /// What reads replies aloud as they stream (Baby Blue).
     @ObservationIgnored var voice: VoiceService?
     /// The open conversation; nil is a new one, kept once the server takes its first message.
     var selection: UUID? {
-        // Another chat opened: what was read stops (Lagoon).
+        // Another chat opened: what was read stops (Baby Blue).
         didSet { if selection != oldValue { voice?.chatChanged() } }
     }
     private(set) var reply: Reply?
@@ -410,10 +410,10 @@ final class ChatStore {
         }
     }
 
-    /// The mode of the open conversation, or of a new chat (Lagoon).
+    /// The mode of the open conversation, or of a new chat (Baby Blue).
     var mode: ChatMode { current.map { $0.mode ?? .chat } ?? newMode }
 
-    /// Sets the mode of the open conversation, from its next message, or of a new chat (Lagoon).
+    /// Sets the mode of the open conversation, from its next message, or of a new chat (Baby Blue).
     func setMode(_ mode: ChatMode) {
         guard let id = selection, let index = conversations.firstIndex(where: { $0.id == id }) else {
             newMode = mode
@@ -424,7 +424,7 @@ final class ChatStore {
     }
 
     /// Takes the last exchange, its message and answer, out of conversation `id`, as undoing its
-    /// turn does (Lagoon).
+    /// turn does (Baby Blue).
     func dropLastExchange(of id: UUID) {
         guard streaming == nil, let index = conversations.firstIndex(where: { $0.id == id }) else { return }
         var messages = conversations[index].messages
@@ -434,7 +434,7 @@ final class ChatStore {
         write(conversations[index])
     }
 
-    /// Answers what the agent asks in the reply under way (Lagoon).
+    /// Answers what the agent asks in the reply under way (Baby Blue).
     func answer(_ decision: AgentClient.Decision) {
         guard let reply, let request = reply.live.permission else { return }
         reply.live.permission = nil
@@ -658,7 +658,7 @@ enum ChatClient {
         var read: Double?
         /// The tokens the model's thinking took, once the reply ends.
         var reasoningTokens: Int?
-        /// A tool call or a question of the agent's (Lagoon).
+        /// A tool call or a question of the agent's (Baby Blue).
         var update: AgentUpdate?
     }
 

@@ -1,4 +1,4 @@
-// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+// Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0); see NOTICE.
 @preconcurrency import AVFoundation
 import Foundation
 import Observation
@@ -34,7 +34,7 @@ enum AudioCallbacks {
     nonisolated static func tap(_ format: AVAudioFormat, into samples: HeardSamples) throws -> AVAudioNodeTapBlock {
         let target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Listener.sampleRate, channels: 1, interleaved: false)!
         guard let converter = AVAudioConverter(from: format, to: target) else {
-            throw Microphone.Failure(errorDescription: "Lagoon can't read this microphone.")
+            throw Microphone.Failure(errorDescription: "Baby Blue can't read this microphone.")
         }
         return { pcm, _ in
             let capacity = AVAudioFrameCount(Double(pcm.frameLength) * Listener.sampleRate / format.sampleRate) + 64
@@ -76,7 +76,7 @@ final class Microphone: SoundInput {
     func start(into samples: HeardSamples) throws {
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0, format.channelCount > 0 else { throw Failure(errorDescription: "Lagoon can't find a microphone.") }
+        guard format.sampleRate > 0, format.channelCount > 0 else { throw Failure(errorDescription: "Baby Blue can't find a microphone.") }
         input.installTap(onBus: 0, bufferSize: 4096, format: format, block: try AudioCallbacks.tap(format, into: samples))
         engine.prepare()
         do {

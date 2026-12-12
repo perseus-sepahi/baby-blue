@@ -1,4 +1,4 @@
-// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): math drawn as equations.
+// Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): math drawn as equations.
 import AppKit
 import Testing
 import WebKit
@@ -105,7 +105,7 @@ extension TranscriptTests {
         #expect(Array(counts.dropFirst(15)) == [0, 0, 1, 0, 1, 2], "\(counts)")
     }
 
-    /// A formula shows as an equation, drawn by KaTeX from its TeX (Lagoon): \( \), \[ \], $$ $$,
+    /// A formula shows as an equation, drawn by KaTeX from its TeX (Baby Blue): \( \), \[ \], $$ $$,
     /// and $ $ by Pandoc's rule; their * and _ are no emphasis; a price's $ and a tier's $$$ stay
     /// text. A block that streams is one from its first line, in code's type until it closes,
     /// never a paragraph first; a line of prose that only starts with $$ takes its paragraph, not

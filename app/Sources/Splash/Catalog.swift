@@ -21,7 +21,7 @@ struct Catalog {
     }
 
     /// The catalog with `variant` first, as the app suggests its default model before the runtime's
-    /// (Lagoon).
+    /// (Baby Blue).
     func leading(_ variant: Variant) -> Catalog {
         Catalog(variants: [variant] + variants.filter { $0.id != variant.id })
     }

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Added by the Lagoon fork of Inco AI's Splash (Apache-2.0); see NOTICE.
-     What Lagoon itself needs under the hardened runtime: the microphone, for dictation and Talk,
+<!-- Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+     What Baby Blue itself needs under the hardened runtime: the microphone, for dictation and Talk,
      which macOS still asks the user for the first time (NSMicrophoneUsageDescription). -->
 <plist version="1.0">
 <dict>

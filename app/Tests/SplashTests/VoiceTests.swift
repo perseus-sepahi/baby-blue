@@ -1,4 +1,4 @@
-// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+// Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0); see NOTICE.
 import CryptoKit
 import Foundation
 import Testing
@@ -130,7 +130,7 @@ struct VoiceModelsTests {
     }
 
     static func folder() -> URL {
-        FileManager.default.temporaryDirectory.appending(path: "lagoon-voice-\(UUID().uuidString)", directoryHint: .isDirectory)
+        FileManager.default.temporaryDirectory.appending(path: "babyblue-voice-\(UUID().uuidString)", directoryHint: .isDirectory)
     }
 
     @Test func aPackDownloadsChecksItsFilesAndIsReady() async throws {
@@ -384,17 +384,17 @@ struct SpeakerTests {
     }
 }
 
-// MARK: - Live (real Kokoro, only with LAGOON_LIVE_VOICE)
+// MARK: - Live (real Kokoro, only with BABY_BLUE_LIVE_VOICE)
 
 @MainActor
 struct LiveVoiceTests {
     nonisolated static let environment = ProcessInfo.processInfo.environment
 
-    /// Downloads the English pack into LAGOON_LIVE_VOICE (a folder kept between runs), checks every
+    /// Downloads the English pack into BABY_BLUE_LIVE_VOICE (a folder kept between runs), checks every
     /// file, and has Kokoro speak from it offline, in each voice's accent.
-    @Test(.enabled(if: environment["LAGOON_LIVE_VOICE"] != nil))
+    @Test(.enabled(if: environment["BABY_BLUE_LIVE_VOICE"] != nil))
     func kokoroSpeaksFromTheCheckedPackOffline() async throws {
-        let models = VoiceModels(folder: URL(filePath: Self.environment["LAGOON_LIVE_VOICE"]!, directoryHint: .isDirectory))
+        let models = VoiceModels(folder: URL(filePath: Self.environment["BABY_BLUE_LIVE_VOICE"]!, directoryHint: .isDirectory))
         let started = ContinuousClock.now
         try await models.download(.englishSpeak)
         print("LIVE pack ready after \(ContinuousClock.now - started)")
@@ -402,7 +402,7 @@ struct LiveVoiceTests {
         for voice in ["af_heart", "bm_george"] {
             let start = ContinuousClock.now
             var samples: [Float] = []
-            for try await piece in kokoro.audio(for: "Hello! I'm Lagoon, running entirely on this Mac.", voice: voice, speed: 1) {
+            for try await piece in kokoro.audio(for: "Hello! I'm Baby Blue, running entirely on this Mac.", voice: voice, speed: 1) {
                 samples += piece
             }
             let seconds = Double(samples.count) / kokoro.sampleRate
@@ -430,7 +430,7 @@ struct VoiceServiceTests {
         if ready { try await models.download(.englishSpeak) }
         let synthesizer = FakeSynthesizer()
         let output = FakeOutput()
-        let defaults = UserDefaults(suiteName: "lagoon-voice-\(UUID().uuidString)")!
+        let defaults = UserDefaults(suiteName: "babyblue-voice-\(UUID().uuidString)")!
         let voice = VoiceService(folder: models.folder, defaults: defaults, models: models,
                                  synthesizer: { _ in synthesizer }, output: { output })
         return (voice, synthesizer, output, root)
@@ -512,10 +512,10 @@ struct VoiceServiceTests {
 
 extension LiveVoiceTests {
     /// What a voice says, heard back: Kokoro by Parakeet, every pack downloaded into
-    /// LAGOON_LIVE_VOICE as the app downloads them. No microphone.
-    @Test(.enabled(if: environment["LAGOON_LIVE_VOICE"] != nil))
-    func whatLagoonSaysItHearsBack() async throws {
-        let models = VoiceModels(folder: URL(filePath: Self.environment["LAGOON_LIVE_VOICE"]!, directoryHint: .isDirectory))
+    /// BABY_BLUE_LIVE_VOICE as the app downloads them. No microphone.
+    @Test(.enabled(if: environment["BABY_BLUE_LIVE_VOICE"] != nil))
+    func whatBabyBlueSaysItHearsBack() async throws {
+        let models = VoiceModels(folder: URL(filePath: Self.environment["BABY_BLUE_LIVE_VOICE"]!, directoryHint: .isDirectory))
         for pack in VoicePack.allCases { try await models.download(pack) }
         func spoken(_ voice: any SpeechSynthesizer, _ text: String, as name: String) async throws -> [Float] {
             var samples: [Float] = []
@@ -526,12 +526,12 @@ extension LiveVoiceTests {
                 return samples[index] * (1 - fraction) + samples[index + 1] * fraction
             }
         }
-        let english = "Hello! I'm Lagoon. I read the annual report, and sales grew by eighteen percent."
+        let english = "Hello! I'm Baby Blue. I read the annual report, and sales grew by eighteen percent."
         let parakeet = ParakeetHearer(directory: models.directory(.englishHear))
         let start = ContinuousClock.now
         let heard = try await parakeet.text(of: try await spoken(KokoroSynthesizer(directory: models.directory(.englishSpeak)), english, as: "af_heart"))
         print("LIVE Parakeet (\(ContinuousClock.now - start)): \(heard)")
-        #expect(heard.lowercased().contains("annual report") && heard.lowercased().contains("lagoon"))
+        #expect(heard.lowercased().contains("annual report") && heard.lowercased().contains("baby blue"))
         await parakeet.unload()
     }
 }
@@ -595,17 +595,17 @@ struct VoiceChoiceTests {
     }
 
     @Test func echoCancellationIsNotTriedWhereItFailedBefore() {
-        let defaults = UserDefaults(suiteName: "lagoon-voice-\(UUID().uuidString)")!
-        #expect(TalkAudio(defaults: defaults, setup: "mic A; macOS 27; Lagoon 0.8.13").triesEchoCancellation)
-        defaults.set("mic A; macOS 27; Lagoon 0.8.13", forKey: TalkAudio.failedKey)
-        #expect(!TalkAudio(defaults: defaults, setup: "mic A; macOS 27; Lagoon 0.8.13").triesEchoCancellation)
-        // Another microphone, macOS or Lagoon: tried again.
-        #expect(TalkAudio(defaults: defaults, setup: "AirPods; macOS 27; Lagoon 0.8.13").triesEchoCancellation)
-        #expect(TalkAudio(defaults: defaults, setup: "mic A; macOS 27; Lagoon 0.8.14").triesEchoCancellation)
+        let defaults = UserDefaults(suiteName: "babyblue-voice-\(UUID().uuidString)")!
+        #expect(TalkAudio(defaults: defaults, setup: "mic A; macOS 27; Baby Blue 0.8.13").triesEchoCancellation)
+        defaults.set("mic A; macOS 27; Baby Blue 0.8.13", forKey: TalkAudio.failedKey)
+        #expect(!TalkAudio(defaults: defaults, setup: "mic A; macOS 27; Baby Blue 0.8.13").triesEchoCancellation)
+        // Another microphone, macOS or Baby Blue: tried again.
+        #expect(TalkAudio(defaults: defaults, setup: "AirPods; macOS 27; Baby Blue 0.8.13").triesEchoCancellation)
+        #expect(TalkAudio(defaults: defaults, setup: "mic A; macOS 27; Baby Blue 0.8.14").triesEchoCancellation)
     }
 
     @Test func aVoiceNoLongerOfferedFallsBackToTheDefaultAndPersianSettingsGo() {
-        let defaults = UserDefaults(suiteName: "lagoon-voice-\(UUID().uuidString)")!
+        let defaults = UserDefaults(suiteName: "babyblue-voice-\(UUID().uuidString)")!
         defaults.set("af_nova", forKey: "voice.english")
         defaults.set("male_news", forKey: "voice.persian")
         defaults.set("persian", forKey: "voice.hearing")
@@ -705,7 +705,7 @@ struct DictationTests {
             try await models.download(.englishHear)
         }
         let microphone = FakeMicrophone(), synthesizer = FakeSynthesizer()
-        let voice = VoiceService(folder: models.folder, defaults: UserDefaults(suiteName: "lagoon-voice-\(UUID().uuidString)")!,
+        let voice = VoiceService(folder: models.folder, defaults: UserDefaults(suiteName: "babyblue-voice-\(UUID().uuidString)")!,
                                  models: models, synthesizer: { _ in synthesizer }, output: { FakeOutput() },
                                  hearer: { _ in FakeHearer() }, input: { microphone }, permission: { permission })
         return (voice, microphone, synthesizer, root)
@@ -813,7 +813,7 @@ struct TalkTests {
         try await waitFor(talk.phase == .speaking, "speaking")
     }
 
-    @Test func speakingOverLagoonStopsItsVoiceAndWaitsForTheReplyToEnd() async throws {
+    @Test func speakingOverBabyBlueStopsItsVoiceAndWaitsForTheReplyToEnd() async throws {
         let world = TalkWorld()
         world.replying = true
         world.speaking = true
@@ -828,7 +828,7 @@ struct TalkTests {
         try await waitFor(world.sent == ["word word"], "sent once the reply ended")
     }
 
-    @Test func whileACardAsksNothingIsHeardAndLagoonSaysSoOnce() async throws {
+    @Test func whileACardAsksNothingIsHeardAndBabyBlueSaysSoOnce() async throws {
         let world = TalkWorld()
         world.asking = "card"
         let (talk, audio) = try talk(world)
@@ -844,7 +844,7 @@ struct TalkTests {
         try await waitFor(world.sent == ["word"], "heard again after the click")
     }
 
-    @Test func withInterruptingOffTheMicrophoneWaitsWhileLagoonSpeaks() async throws {
+    @Test func withInterruptingOffTheMicrophoneWaitsWhileBabyBlueSpeaks() async throws {
         let world = TalkWorld()
         world.interrupts = false
         world.speaking = true
@@ -876,7 +876,7 @@ struct TalkServiceTests {
         try await models.download(.englishSpeak)
         try await models.download(.englishHear)
         let audio = FakeTalkAudio()
-        let voice = VoiceService(folder: models.folder, defaults: UserDefaults(suiteName: "lagoon-voice-\(UUID().uuidString)")!,
+        let voice = VoiceService(folder: models.folder, defaults: UserDefaults(suiteName: "babyblue-voice-\(UUID().uuidString)")!,
                                  models: models, synthesizer: { _ in FakeSynthesizer() }, output: { FakeOutput() },
                                  hearer: { _ in FakeHearer() }, permission: { true }, detector: { _ in FakeDetector() },
                                  talkAudio: { audio })
@@ -901,13 +901,13 @@ struct TalkServiceTests {
 
 extension LiveVoiceTests {
     /// Silero from the Talk pack, offline: Kokoro's speech is speech, silence isn't.
-    @Test(.enabled(if: environment["LAGOON_LIVE_VOICE"] != nil))
+    @Test(.enabled(if: environment["BABY_BLUE_LIVE_VOICE"] != nil))
     func sileroTellsSpeechFromSilence() async throws {
-        let models = VoiceModels(folder: URL(filePath: Self.environment["LAGOON_LIVE_VOICE"]!, directoryHint: .isDirectory))
+        let models = VoiceModels(folder: URL(filePath: Self.environment["BABY_BLUE_LIVE_VOICE"]!, directoryHint: .isDirectory))
         try await models.download(.talk)
         try await models.download(.englishSpeak)
         var speech: [Float] = []
-        for try await piece in KokoroSynthesizer(directory: models.directory(.englishSpeak)).audio(for: "Hello! This is Lagoon, talking with you on your Mac.", voice: "af_heart", speed: 1) {
+        for try await piece in KokoroSynthesizer(directory: models.directory(.englishSpeak)).audio(for: "Hello! This is Baby Blue, talking with you on your Mac.", voice: "af_heart", speed: 1) {
             speech += piece
         }
         let resampled = stride(from: 0.0, to: Double(speech.count - 1), by: 1.5).map { speech[Int($0)] }
@@ -984,9 +984,9 @@ struct AudioCallbackTests {
 
 @MainActor
 struct TalkFallbackTests {
-    /// Without echo cancellation, speech while Lagoon speaks is its own voice: never an interruption,
-    /// and the bar says Lagoon listens while it's quiet.
-    @Test func withoutEchoCancellationLagoonDoesNotInterruptItself() async throws {
+    /// Without echo cancellation, speech while Baby Blue speaks is its own voice: never an interruption,
+    /// and the bar says Baby Blue listens while it's quiet.
+    @Test func withoutEchoCancellationBabyBlueDoesNotInterruptItself() async throws {
         let root = VoiceModelsTests.folder()
         defer { try? FileManager.default.removeItem(at: root) }
         let fake = try VoiceModelsTests.manifest(["kokoro/g2p_vocab.json": Data("{}".utf8)], source: root.appending(path: "source"))
@@ -996,7 +996,7 @@ struct TalkFallbackTests {
         for each in [VoicePack.englishSpeak, .englishHear, .talk] { try await models.download(each) }
         let audio = FakeTalkAudio()
         audio.echoCancelled = false
-        let voice = VoiceService(folder: models.folder, defaults: UserDefaults(suiteName: "lagoon-voice-\(UUID().uuidString)")!,
+        let voice = VoiceService(folder: models.folder, defaults: UserDefaults(suiteName: "babyblue-voice-\(UUID().uuidString)")!,
                                  models: models, synthesizer: { _ in FakeSynthesizer() }, output: { FakeOutput() },
                                  hearer: { _ in FakeHearer() }, permission: { true }, detector: { _ in FakeDetector() },
                                  talkAudio: { audio })
@@ -1004,7 +1004,7 @@ struct TalkFallbackTests {
         voice.toggleTalk(VoiceService.TalkApp(send: { sent.append($0); return true }, replying: { true }, asking: { nil }))
         try await waitFor(voice.talking, "talking")
         #expect(!voice.talkEchoCancelled)
-        // Lagoon speaks; what the microphone hears meanwhile is ignored.
+        // Baby Blue speaks; what the microphone hears meanwhile is ignored.
         voice.replyStarted(UUID())
         voice.replyText(voice.speaking!, "A long answer being read. ")
         audio.say(2)
@@ -1035,12 +1035,12 @@ struct VoiceSettingsPictureTests {
     }
 }
 
-// MARK: - How soon reading starts (live, with LAGOON_LIVE_VOICE holding the voices)
+// MARK: - How soon reading starts (live, with BABY_BLUE_LIVE_VOICE holding the voices)
 
 extension LiveVoiceTests {
-    @Test(.enabled(if: environment["LAGOON_LIVE_VOICE"] != nil))
+    @Test(.enabled(if: environment["BABY_BLUE_LIVE_VOICE"] != nil))
     func howSoonKokoroSpeaks() async throws {
-        let models = VoiceModels(folder: URL(filePath: Self.environment["LAGOON_LIVE_VOICE"]!, directoryHint: .isDirectory))
+        let models = VoiceModels(folder: URL(filePath: Self.environment["BABY_BLUE_LIVE_VOICE"]!, directoryHint: .isDirectory))
         try await models.download(.englishSpeak)
         let kokoro = KokoroSynthesizer(directory: models.directory(.englishSpeak))
         func firstAudio(_ sentence: String, voice: String = "af_heart") async throws -> (Duration, Duration, Int) {
@@ -1054,12 +1054,12 @@ extension LiveVoiceTests {
             return (first ?? .zero, ContinuousClock.now - start, pieces)
         }
         let short = "Yep, I'm right here, loud and clear."
-        let long = "I'm an AI assistant, specifically the model Qwen4 35B A3B Uncensored from OpenUncensored, served by Splash, and I run privately right here on your Mac, inside the Lagoon app, so your conversations stay local."
+        let long = "I'm an AI assistant, specifically the model Qwen4 35B A3B Uncensored from OpenUncensored, served by Splash, and I run privately right here on your Mac, inside the Baby Blue app, so your conversations stay local."
         print("LIVE cold, short: \(try await firstAudio(short))")
         print("LIVE warm, short: \(try await firstAudio(short))")
         print("LIVE warm, long: \(try await firstAudio(long))")
         print("LIVE warm, another voice: \(try await firstAudio(short, voice: "bf_emma"))")
-        // The long sentence as Lagoon reads it now: in pieces, the first heard once it is ready,
+        // The long sentence as Baby Blue reads it now: in pieces, the first heard once it is ready,
         // each next one synthesized while the one before it plays.
         for piece in SpeechText.pieces(of: long) {
             let (_, took, _) = try await firstAudio(piece)
@@ -1080,5 +1080,57 @@ extension LiveVoiceTests {
         for piece in SpeechText.pieces(of: long) { print("LIVE \"\(piece)\": \(try await silence(piece))") }
         print("LIVE after unloading, short: \(try await firstAudio(short))")
         await kokoro.unload()
+    }
+}
+
+// MARK: - The rename from Lagoon
+
+struct RenamedTests {
+    @Test func lagoonsFolderBecomesBabyBluesButNothingIsOverwritten() throws {
+        let manager = FileManager.default
+        let root = manager.temporaryDirectory.appending(path: "babyblue-renamed-\(UUID().uuidString)")
+        defer { try? manager.removeItem(at: root) }
+        try manager.createDirectory(at: root.appending(path: "Lagoon/Chats"), withIntermediateDirectories: true)
+        try Data("a chat".utf8).write(to: root.appending(path: "Lagoon/Chats/one.json"))
+        #expect(Renamed.move(manager, root, from: "Lagoon", to: "Baby Blue"))
+        #expect(try String(contentsOf: root.appending(path: "Baby Blue/Chats/one.json"), encoding: .utf8) == "a chat")
+        #expect(!manager.fileExists(atPath: root.appending(path: "Lagoon").path))
+        // Both there: the new one kept, the old one left alone.
+        try manager.createDirectory(at: root.appending(path: "Lagoon"), withIntermediateDirectories: true)
+        #expect(!Renamed.move(manager, root, from: "Lagoon", to: "Baby Blue"))
+        #expect(manager.fileExists(atPath: root.appending(path: "Lagoon").path))
+        #expect(manager.fileExists(atPath: root.appending(path: "Baby Blue/Chats/one.json").path))
+        // Neither: nothing.
+        #expect(!Renamed.move(manager, root, from: "Nothing", to: "Baby Blue"))
+    }
+
+    @Test func anUpdateLeftInLagoonsBundleIsRenamedAndNoOtherIs() throws {
+        let manager = FileManager.default
+        let root = manager.temporaryDirectory.appending(path: "babyblue-bundle-\(UUID().uuidString)")
+        defer { try? manager.removeItem(at: root) }
+        for name in ["Lagoon.app", "Other.app"] {
+            try manager.createDirectory(at: root.appending(path: "\(name)/Contents"), withIntermediateDirectories: true)
+        }
+        Renamed.renameBundle(manager, root.appending(path: "Other.app"))
+        #expect(manager.fileExists(atPath: root.appending(path: "Other.app").path))
+        Renamed.renameBundle(manager, root.appending(path: "Lagoon.app"))
+        #expect(manager.fileExists(atPath: root.appending(path: "Baby Blue.app/Contents").path))
+        #expect(!manager.fileExists(atPath: root.appending(path: "Lagoon.app").path))
+    }
+
+    @Test func keychainItemsMoveToTheNewServiceWithoutReplacingOnesThere() throws {
+        let from = "babyblue-test-old-\(UUID().uuidString)", to = "babyblue-test-new-\(UUID().uuidString)"
+        defer {
+            for service in [from, to] { for account in ["API key", "search", "kept"] { try? Keychain(service: service, account: account).write(nil) } }
+        }
+        try Keychain(service: from, account: "API key").write("old key")
+        try Keychain(service: from, account: "search").write("tvly-1")
+        try Keychain(service: from, account: "kept").write("older")
+        try Keychain(service: to, account: "kept").write("newer")
+        Renamed.moveKeychain(from: from, to: to)
+        #expect(try Keychain(service: to, account: "API key").read() == "old key")
+        #expect(try Keychain(service: to, account: "search").read() == "tvly-1")
+        #expect(try Keychain(service: to, account: "kept").read() == "newer")
+        for account in ["API key", "search", "kept"] { #expect(try Keychain(service: from, account: account).read() == nil) }
     }
 }

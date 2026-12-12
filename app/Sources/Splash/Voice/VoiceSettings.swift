@@ -1,4 +1,4 @@
-// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+// Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0); see NOTICE.
 import SwiftUI
 
 /// Settings › Voice: reading replies aloud, the English voice and its speed, and the voice files
@@ -45,11 +45,11 @@ struct VoiceSettings: View {
                 }
             }
             Section {
-                Toggle("Interrupt Lagoon by speaking", isOn: $voice.interruptsByVoice)
+                Toggle("Interrupt Baby Blue by speaking", isOn: $voice.interruptsByVoice)
             } header: {
                 Text("Dictation and Talk")
             } footer: {
-                Text("The mic button in the message box, or ⇧⌘D, turns what you say into text to edit and send. The Talk button holds a spoken conversation: Lagoon answers aloud and listens again, and Esc ends it. Speaking over Lagoon stops its voice, never its work; if it hears itself through your speakers, turn interrupting off, and it waits while it speaks. Parakeet (CC-BY-4.0, NVIDIA) hears English; Silero (MIT) tells when you stop.")
+                Text("The mic button in the message box, or ⇧⌘D, turns what you say into text to edit and send. The Talk button holds a spoken conversation: Baby Blue answers aloud and listens again, and Esc ends it. Speaking over Baby Blue stops its voice, never its work; if it hears itself through your speakers, turn interrupting off, and it waits while it speaks. Parakeet (CC-BY-4.0, NVIDIA) hears English; Silero (MIT) tells when you stop.")
                     .foregroundStyle(.secondary)
             }
             Section {
@@ -59,7 +59,7 @@ struct VoiceSettings: View {
             } header: {
                 Text("Voice Files")
             } footer: {
-                Text("Downloaded once from Hugging Face, checked file by file, then used offline: what Lagoon reads and hears stays on this Mac. Kokoro (Apache-2.0), Parakeet and Silero run on the Neural Engine through FluidAudio.")
+                Text("Downloaded once from Hugging Face, checked file by file, then used offline: what Baby Blue reads and hears stays on this Mac. Kokoro (Apache-2.0), Parakeet and Silero run on the Neural Engine through FluidAudio.")
                     .foregroundStyle(.secondary)
             }
         }
@@ -69,7 +69,7 @@ struct VoiceSettings: View {
 
 }
 
-/// One voice in Settings: clicked, it's the voice Lagoon reads with; its play button plays it.
+/// One voice in Settings: clicked, it's the voice Baby Blue reads with; its play button plays it.
 struct VoiceRow: View {
     @Environment(AppState.self) private var state
     let option: VoiceService.Voice
@@ -196,8 +196,8 @@ struct VoiceDownloadSheet: View {
 
     static func title(_ pack: VoicePack) -> String {
         switch pack {
-        case .englishSpeak: "Download Lagoon's voices?"
-        case .englishHear: "Download Lagoon's hearing?"
+        case .englishSpeak: "Download Baby Blue's voices?"
+        case .englishHear: "Download Baby Blue's hearing?"
         case .talk: "Download Talk mode?"
         }
     }
@@ -206,17 +206,17 @@ struct VoiceDownloadSheet: View {
         let after = "Every file is checked, and then it works offline."
         switch pack {
         case .englishSpeak:
-            return "To read replies aloud, Lagoon needs its voices: \(size), once, from Hugging Face. \(after) What Lagoon reads stays on this Mac."
+            return "To read replies aloud, Baby Blue needs its voices: \(size), once, from Hugging Face. \(after) What Baby Blue reads stays on this Mac."
         case .englishHear:
-            return "To turn what you say into text, Lagoon needs Parakeet, which hears English and 24 European languages: \(size), once, from Hugging Face. \(after) What you say never leaves this Mac and is never saved."
+            return "To turn what you say into text, Baby Blue needs Parakeet, which hears English and 24 European languages: \(size), once, from Hugging Face. \(after) What you say never leaves this Mac and is never saved."
         case .talk:
-            return "To hold a spoken conversation, Lagoon needs Silero, which tells when you start and stop speaking: \(size), once, from Hugging Face. \(after)"
+            return "To hold a spoken conversation, Baby Blue needs Silero, which tells when you start and stop speaking: \(size), once, from Hugging Face. \(after)"
         }
     }
 }
 
 /// The composer's mic button: dictation on and off (⇧⌘D), the glyph swelling with the voice, and
-/// its context menu the language Lagoon listens for.
+/// its context menu the language Baby Blue listens for.
 struct DictationButton: View {
     @Environment(AppState.self) private var state
 
@@ -265,7 +265,7 @@ struct TalkButton: View {
     }
 }
 
-/// In place of the message box during a conversation: Lagoon's state, how loud the user is, what
+/// In place of the message box during a conversation: Baby Blue's state, how loud the user is, what
 /// it last heard, the language it listens for, and End.
 struct TalkBar: View {
     @Environment(AppState.self) private var state

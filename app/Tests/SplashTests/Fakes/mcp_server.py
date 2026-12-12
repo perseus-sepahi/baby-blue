@@ -1,4 +1,4 @@
-# Added by the Lagoon fork of Inco AI's Splash (Apache-2.0).
+# Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0).
 """A tiny MCP server over stdio for the app's tests: newline-delimited JSON-RPC, with two tools,
 `add` and `lab_secret`. Python 3.9's standard library alone."""
 import json

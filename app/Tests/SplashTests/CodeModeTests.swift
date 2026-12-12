@@ -1,4 +1,4 @@
-// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+// Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0); see NOTICE.
 
 import Foundation
 import Testing
@@ -81,7 +81,7 @@ struct CodeModeTests {
 @MainActor
 struct CodeScreenTests {
     @Test func aCodeConversationShowsItsChanges() async throws {
-        let fake = try FakeRuntime("lagoon-code", launcher: "chat_server")
+        let fake = try FakeRuntime("babyblue-code", launcher: "chat_server")
         defer { try? FileManager.default.removeItem(at: fake.root) }
         let repo = fake.root.appending(path: "my-app", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: repo.appending(path: ".git"), withIntermediateDirectories: true)

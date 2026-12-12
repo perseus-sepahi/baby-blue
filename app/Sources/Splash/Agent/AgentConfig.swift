@@ -1,4 +1,4 @@
-// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+// Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0); see NOTICE.
 
 import Foundation
 
@@ -133,12 +133,12 @@ struct AgentConfiguration: Equatable, Sendable {
         .init(action: "subagent", resource: "*", effect: "deny"),
     ]
 
-    /// What the chat agent is told first: that it runs in Lagoon, which is the app, not the model,
+    /// What the chat agent is told first: that it runs in Baby Blue, which is the app, not the model,
     /// so that asked who it is the model answers as itself, as Splash's own chat has it.
     static func chatSystem(model: String) -> String {
         """
-        You run privately on the user's Mac inside Lagoon, a local AI app; the model you are is \(model), \
-        served on this Mac by Splash. Lagoon is the app, not you: when asked who or what you are, answer \
+        You run privately on the user's Mac inside Baby Blue, a local AI app; the model you are is \(model), \
+        served on this Mac by Splash. Baby Blue is the app, not you: when asked who or what you are, answer \
         as the model you are. Answer helpfully and directly, in Markdown.
 
         You have tools. When a question needs current or specific facts you may not know, search the \
@@ -180,12 +180,12 @@ struct AgentConfiguration: Equatable, Sendable {
             "agents": [
                 Self.chatAgent: [
                     "mode": "primary",
-                    "description": "Lagoon's chat: answers, reads pages and searches the web after asking.",
+                    "description": "Baby Blue's chat: answers, reads pages and searches the web after asking.",
                     "system": Self.chatSystem(model: self.model),
                     "permissions": rules,
                 ],
             ].merging(ChatMode.allCases.filter(\.isCode).map { mode in
-                (mode.agent, ["mode": "primary", "description": "Lagoon's \(mode.title): \(mode.help).",
+                (mode.agent, ["mode": "primary", "description": "Baby Blue's \(mode.title): \(mode.help).",
                               "permissions": mode.rules.map { ["action": $0.action, "resource": $0.resource, "effect": $0.effect] }] as [String: Any])
             }) { $1 },
         ]
@@ -215,7 +215,7 @@ struct AgentConfiguration: Equatable, Sendable {
     }
 
     /// The environment variable a connector's secret reaches OpenCode in.
-    static func secretVariable(_ connector: Int, _ secret: Int) -> String { "LAGOON_MCP_\(connector)_\(secret)" }
+    static func secretVariable(_ connector: Int, _ secret: Int) -> String { "BABY_BLUE_MCP_\(connector)_\(secret)" }
 
     /// The environment OpenCode runs in, inside `root`: its config, data, cache and state there and
     /// nowhere else, nothing sent to OpenCode's servers, its password, and the search key. HOME is

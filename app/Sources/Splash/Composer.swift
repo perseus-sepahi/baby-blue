@@ -1,4 +1,4 @@
-// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): the app's name and its own folders come from Brand; documents attach through the agent
+// Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): the app's name and its own folders come from Brand; documents attach through the agent
 import AppKit
 import PDFKit
 import SwiftUI
@@ -192,7 +192,7 @@ final class Draft {
     }
 
     /// Attaches the documents at `urls` as their text (`DocumentText`), converted and kept away from
-    /// the main thread, in the order they were attached; one that can't be read says so (Lagoon).
+    /// the main thread, in the order they were attached; one that can't be read says so (Baby Blue).
     func attach(documents urls: [URL]) {
         guard !urls.isEmpty else { return }
         let draft = startAttaching(urls.count)
@@ -344,7 +344,7 @@ struct Composer: View {
 
     var body: some View {
         let images = state.server.acceptsImages
-        // Documents go as text through the agent, for any model (Lagoon).
+        // Documents go as text through the agent, for any model (Baby Blue).
         let documents = state.agent.available
         let held = state.chats.sendingFirstMessage
         VStack(alignment: .leading, spacing: 10) {
@@ -360,7 +360,7 @@ struct Composer: View {
             if !draft.attachments.isEmpty {
                 Attachments(draft: draft, held: held)
             }
-            // Lagoon: a spoken conversation takes the message box's place.
+            // Baby Blue: a spoken conversation takes the message box's place.
             if state.voice.talking {
                 TalkBar()
             } else {
@@ -377,7 +377,7 @@ struct Composer: View {
             // a switch began, the model's words slid over Attach Images fading out.
             HStack(spacing: 6) {
                 // For a model that sees images and reads PDFs, or, through the agent, documents
-                // for any model (Lagoon).
+                // for any model (Baby Blue).
                 if images || documents {
                     Button { if !held { picking = true } } label: { Image(systemName: "plus") }
                         .foregroundStyle(.secondary)
@@ -394,7 +394,7 @@ struct Composer: View {
                         .transition(Motion.comingAndGoing)
                 }
                 EffortMenu()
-                // Lagoon: dictation, and Talk.
+                // Baby Blue: dictation, and Talk.
                 DictationButton()
                 TalkButton()
                 // Send turns into Stop at once, as a control's title changes, or as the composer moves
@@ -750,12 +750,12 @@ private struct ComposerField: NSViewRepresentable {
     /// Takes images, and how many of those chosen could not be read.
     let attach: ([NSImage], Int) -> Void
     let attachPDFs: ([URL]) -> Void
-    /// Whether it takes documents, as their text, and what attaches them (Lagoon).
+    /// Whether it takes documents, as their text, and what attaches them (Baby Blue).
     var acceptsDocuments = false
     var attachDocuments: ([URL]) -> Void = { _ in }
-    /// What a folder dropped on it does: the model works in it (Lagoon).
+    /// What a folder dropped on it does: the model works in it (Baby Blue).
     var workIn: (URL) -> Void = { _ in }
-    /// How large its text is (Lagoon, `Zoom`).
+    /// How large its text is (Baby Blue, `Zoom`).
     var zoom: Double = 1
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -807,7 +807,7 @@ private struct ComposerField: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.field = self
         guard let view = scroll.documentView as? MessageTextView else { return }
-        // The zoom, for what is typed and what is there (Lagoon).
+        // The zoom, for what is typed and what is there (Baby Blue).
         let size = CGFloat(15 * zoom)
         if view.font?.pointSize != size {
             let font = NSFont.systemFont(ofSize: size)
@@ -943,7 +943,7 @@ private final class MessageTextView: NSTextView {
     private func attach(from pasteboard: NSPasteboard) -> Bool {
         guard holdsAttachments(pasteboard) else { return false }
         // Through the agent, files other than images go as documents, and a folder is where it
-        // works (Lagoon).
+        // works (Baby Blue).
         if coordinator?.field.acceptsDocuments == true,
            var urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
             let isFolder = { (url: URL) in (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }

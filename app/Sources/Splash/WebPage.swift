@@ -19,7 +19,7 @@ final class WebPage: NSObject {
     /// The schemes the page loads from the app, as the Chat's images, and what serves each.
     private let schemes: [String: any WKURLSchemeHandler]
     private(set) var webView: WKWebView?
-    /// How large the page draws (Lagoon, `Zoom`).
+    /// How large the page draws (Baby Blue, `Zoom`).
     var zoom: Double = 1 {
         didSet { webView?.pageZoom = zoom }
     }

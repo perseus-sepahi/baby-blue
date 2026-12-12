@@ -1,4 +1,4 @@
-// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): test windows open unseen (orderFrontUnseen).
+// Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): test windows open unseen (orderFrontUnseen).
 import AppKit
 import Darwin
 import Foundation
@@ -181,7 +181,7 @@ extension AppState {
     }
 }
 
-// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0).
+// Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0).
 extension NSWindow {
     /// Orders a test's window in, drawing and laid out as a window on screen is, where nobody sees
     /// it or clicks it: fully transparent, behind every other window, letting clicks through, out of

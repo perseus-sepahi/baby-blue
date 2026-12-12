@@ -1,4 +1,4 @@
-// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): the list shows the open project's chats, under its switcher.
+// Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): the list shows the open project's chats, under its switcher.
 import SwiftUI
 
 /// The width of the composer: the transcript's column (`main`'s max-width in page.css), so
@@ -21,7 +21,7 @@ struct ChatScreen: View {
     /// Where the toolbar puts the open chat's title in the window, and how wide the window is (`ChatTitle`), kept
     /// while a new chat has none, so that the next title starts in its place.
     @State private var titlePlace: TitlePlace?
-    /// The project being made or edited (Lagoon).
+    /// The project being made or edited (Baby Blue).
     @State private var projectEditing: ProjectEditing?
 
     var body: some View {
@@ -321,7 +321,7 @@ private struct ChatList<Actions: View>: View {
 
     var body: some View {
         let chats = state.chats
-        // The open project's chats alone (Lagoon).
+        // The open project's chats alone (Baby Blue).
         let project = state.projects.open
         let shown = chats.matching(query).filter { ($0.project ?? Project.generalID) == project }
         VStack(spacing: 0) {
@@ -512,7 +512,7 @@ private struct ConversationView: View {
 
     var body: some View {
         let shown = state.chats.current.flatMap { $0.messages.isEmpty ? nil : $0 }
-        // A code conversation has its changes beside it (Lagoon).
+        // A code conversation has its changes beside it (Baby Blue).
         HStack(spacing: 0) {
         ChatColumn(newChat: shown == nil) {
             // What the composer leaves goes at once, and what it makes room for fades in once it

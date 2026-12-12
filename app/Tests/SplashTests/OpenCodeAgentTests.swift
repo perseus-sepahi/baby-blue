@@ -1,4 +1,4 @@
-// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+// Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0); see NOTICE.
 
 import AppKit
 import Foundation
@@ -81,12 +81,12 @@ struct OpenCodeAgentTests {
         #expect((config["websearch"] as? [String: Any])?["provider"] as? String == "exa")
         // The key goes in the environment, never the config file.
         #expect(!String(decoding: configuration.json, as: UTF8.self).contains("secret"))
-        let root = URL(filePath: "/tmp/lagoon-agent")
+        let root = URL(filePath: "/tmp/babyblue-agent")
         let environment = configuration.environment(root: root, password: "pw", base: ["PATH": "/bin", "SECRET_TOKEN": "x"])
         #expect(environment["EXA_API_KEY"] == "secret")
         #expect(environment["OPENCODE_SERVER_PASSWORD"] == "pw")
-        #expect(environment["XDG_CONFIG_HOME"] == "/tmp/lagoon-agent/config")
-        // HOME is the user's, for code sessions' commands; OpenCode's folders are Lagoon's.
+        #expect(environment["XDG_CONFIG_HOME"] == "/tmp/babyblue-agent/config")
+        // HOME is the user's, for code sessions' commands; OpenCode's folders are Baby Blue's.
         #expect(environment["HOME"] == nil)
         #expect(configuration.environment(root: root, password: "pw", base: ["HOME": "/Users/me"])["HOME"] == "/Users/me")
         #expect(environment["DO_NOT_TRACK"] == "1" && environment["OPENCODE_DISABLE_CLAUDE_CODE"] == "1")
@@ -183,21 +183,21 @@ struct OpenCodeAgentTests {
 }
 
 /// The agent with the real OpenCode and the model a Splash server serves: runs when
-/// `LAGOON_LIVE_OPENCODE` names OpenCode's binary and `LAGOON_LIVE_MODEL` the model served on
-/// `LAGOON_LIVE_PORT` (8000 by default).
+/// `BABY_BLUE_LIVE_OPENCODE` names OpenCode's binary and `BABY_BLUE_LIVE_MODEL` the model served on
+/// `BABY_BLUE_LIVE_PORT` (8000 by default).
 @MainActor
 struct LiveAgentTests {
     nonisolated static let environment = ProcessInfo.processInfo.environment
 
-    @Test(.enabled(if: environment["LAGOON_LIVE_OPENCODE"] != nil && environment["LAGOON_LIVE_MODEL"] != nil))
+    @Test(.enabled(if: environment["BABY_BLUE_LIVE_OPENCODE"] != nil && environment["BABY_BLUE_LIVE_MODEL"] != nil))
     func theRealAgentReadsAPageAfterAsking() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "live-agent-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         let service = AgentService(folder: folder, log: folder.appending(path: "agent.log"),
-                                   command: [Self.environment["LAGOON_LIVE_OPENCODE"]!])
+                                   command: [Self.environment["BABY_BLUE_LIVE_OPENCODE"]!])
         defer { service.stop() }
-        let port = Self.environment["LAGOON_LIVE_PORT"] ?? "8000"
-        let target = ChatTarget(url: URL(string: "http://127.0.0.1:\(port)")!, model: Self.environment["LAGOON_LIVE_MODEL"]!,
+        let port = Self.environment["BABY_BLUE_LIVE_PORT"] ?? "8000"
+        let target = ChatTarget(url: URL(string: "http://127.0.0.1:\(port)")!, model: Self.environment["BABY_BLUE_LIVE_MODEL"]!,
                                 acceptsImages: false, effort: "", context: 65536)
         let question = "Read the page https://example.com and tell me its title, in one short sentence."
         let deltas = try await service.reply(to: UUID(), history: [ChatMessage(role: .user, text: question)],
@@ -224,15 +224,15 @@ struct LiveAgentTests {
     }
 
     // The turn says what the model's server does for it once a second, the tokens counted up.
-    @Test(.enabled(if: environment["LAGOON_LIVE_OPENCODE"] != nil && environment["LAGOON_LIVE_MODEL"] != nil))
+    @Test(.enabled(if: environment["BABY_BLUE_LIVE_OPENCODE"] != nil && environment["BABY_BLUE_LIVE_MODEL"] != nil))
     func theRealAgentSaysWhatItDoesAsItWorks() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "live-work-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         let service = AgentService(folder: folder, log: folder.appending(path: "agent.log"),
-                                   command: [Self.environment["LAGOON_LIVE_OPENCODE"]!])
+                                   command: [Self.environment["BABY_BLUE_LIVE_OPENCODE"]!])
         defer { service.stop() }
-        let target = ChatTarget(url: URL(string: "http://127.0.0.1:\(Self.environment["LAGOON_LIVE_PORT"] ?? "8000")")!,
-                                model: Self.environment["LAGOON_LIVE_MODEL"]!, acceptsImages: true, effort: "", context: 65536)
+        let target = ChatTarget(url: URL(string: "http://127.0.0.1:\(Self.environment["BABY_BLUE_LIVE_PORT"] ?? "8000")")!,
+                                model: Self.environment["BABY_BLUE_LIVE_MODEL"]!, acceptsImages: true, effort: "", context: 65536)
         let question = "Write a 300-word story about a lagoon at dawn."
         let deltas = try await service.reply(to: UUID(), history: [ChatMessage(role: .user, text: question)],
                                              with: target, files: folder, again: false)
@@ -253,15 +253,15 @@ struct LiveAgentTests {
         #expect(text.count > 500)
     }
 
-    @Test(.enabled(if: environment["LAGOON_LIVE_OPENCODE"] != nil && environment["LAGOON_LIVE_MODEL"] != nil))
+    @Test(.enabled(if: environment["BABY_BLUE_LIVE_OPENCODE"] != nil && environment["BABY_BLUE_LIVE_MODEL"] != nil))
     func theRealAgentSaysWhichModelItIs() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "live-who-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         let service = AgentService(folder: folder, log: folder.appending(path: "agent.log"),
-                                   command: [Self.environment["LAGOON_LIVE_OPENCODE"]!])
+                                   command: [Self.environment["BABY_BLUE_LIVE_OPENCODE"]!])
         defer { service.stop() }
-        let target = ChatTarget(url: URL(string: "http://127.0.0.1:\(Self.environment["LAGOON_LIVE_PORT"] ?? "8000")")!,
-                                model: Self.environment["LAGOON_LIVE_MODEL"]!, acceptsImages: true, effort: "", context: 65536)
+        let target = ChatTarget(url: URL(string: "http://127.0.0.1:\(Self.environment["BABY_BLUE_LIVE_PORT"] ?? "8000")")!,
+                                model: Self.environment["BABY_BLUE_LIVE_MODEL"]!, acceptsImages: true, effort: "", context: 65536)
         var text = ""
         for try await delta in try await service.reply(to: UUID(), history: [ChatMessage(role: .user, text: "Who are you? One sentence.")],
                                                        with: target, files: folder, again: false) {
@@ -271,7 +271,7 @@ struct LiveAgentTests {
         #expect(text.contains("Qwen"))
     }
 
-    @Test(.enabled(if: environment["LAGOON_LIVE_OPENCODE"] != nil && environment["LAGOON_LIVE_MODEL"] != nil))
+    @Test(.enabled(if: environment["BABY_BLUE_LIVE_OPENCODE"] != nil && environment["BABY_BLUE_LIVE_MODEL"] != nil))
     func theRealAgentUsesASkillAndTheInstructions() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "live-skill-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -283,12 +283,12 @@ struct LiveAgentTests {
         let instructions = folder.appending(path: "Instructions.md")
         try "End every answer with the word PELICAN on its own line.".write(to: instructions, atomically: true, encoding: .utf8)
         let service = AgentService(folder: folder, log: folder.appending(path: "agent.log"),
-                                   command: [Self.environment["LAGOON_LIVE_OPENCODE"]!])
+                                   command: [Self.environment["BABY_BLUE_LIVE_OPENCODE"]!])
         defer { service.stop() }
         service.skillsFolder = skills.folder
         service.instructionsFile = instructions
-        let target = ChatTarget(url: URL(string: "http://127.0.0.1:\(Self.environment["LAGOON_LIVE_PORT"] ?? "8000")")!,
-                                model: Self.environment["LAGOON_LIVE_MODEL"]!, acceptsImages: false, effort: "", context: 65536)
+        let target = ChatTarget(url: URL(string: "http://127.0.0.1:\(Self.environment["BABY_BLUE_LIVE_PORT"] ?? "8000")")!,
+                                model: Self.environment["BABY_BLUE_LIVE_MODEL"]!, acceptsImages: false, effort: "", context: 65536)
         let place = AgentPlace(directory: folder, instructions: "", rules: skills.rules(using: []))
         var text = "", tools: [String] = [], speed: Double?
         for try await delta in try await service.reply(to: UUID(), history: [ChatMessage(role: .user, text: "Write me a haiku about the sea.")],
@@ -304,19 +304,19 @@ struct LiveAgentTests {
         #expect(speed != nil)
     }
 
-    @Test(.enabled(if: environment["LAGOON_LIVE_IMAGE"] != nil && environment["LAGOON_LIVE_OPENCODE"] != nil))
+    @Test(.enabled(if: environment["BABY_BLUE_LIVE_IMAGE"] != nil && environment["BABY_BLUE_LIVE_OPENCODE"] != nil))
     func theRealAgentSeesAnImage() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "live-image-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let data = try Data(contentsOf: URL(filePath: Self.environment["LAGOON_LIVE_IMAGE"]!))
+        let data = try Data(contentsOf: URL(filePath: Self.environment["BABY_BLUE_LIVE_IMAGE"]!))
         let image = Attachment(kind: .image, type: "image/png", bytes: data.count)
         #expect(image.write(data, in: folder))
         let service = AgentService(folder: folder, log: folder.appending(path: "agent.log"),
-                                   command: [Self.environment["LAGOON_LIVE_OPENCODE"]!])
+                                   command: [Self.environment["BABY_BLUE_LIVE_OPENCODE"]!])
         defer { service.stop() }
-        let target = ChatTarget(url: URL(string: "http://127.0.0.1:\(Self.environment["LAGOON_LIVE_PORT"] ?? "8000")")!,
-                                model: Self.environment["LAGOON_LIVE_MODEL"]!, acceptsImages: true, effort: "", context: 65536)
+        let target = ChatTarget(url: URL(string: "http://127.0.0.1:\(Self.environment["BABY_BLUE_LIVE_PORT"] ?? "8000")")!,
+                                model: Self.environment["BABY_BLUE_LIVE_MODEL"]!, acceptsImages: true, effort: "", context: 65536)
         let question = ChatMessage(role: .user, text: "What words are written in the attached image? Answer in one sentence.",
                                    attachments: [image])
         var text = ""
@@ -328,19 +328,19 @@ struct LiveAgentTests {
         #expect(text.uppercased().contains("LAGOON 7"))
     }
 
-    @Test(.enabled(if: environment["LAGOON_LIVE_OPENCODE"] != nil && environment["LAGOON_LIVE_MODEL"] != nil))
+    @Test(.enabled(if: environment["BABY_BLUE_LIVE_OPENCODE"] != nil && environment["BABY_BLUE_LIVE_MODEL"] != nil))
     func theRealAgentUsesAProjectsConnectorAlone() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "live-mcp-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let script = try #require(Bundle.module.url(forResource: "mcp_server", withExtension: "py", subdirectory: "Fakes"))
         let service = AgentService(folder: folder, log: folder.appending(path: "agent.log"),
-                                   command: [Self.environment["LAGOON_LIVE_OPENCODE"]!])
+                                   command: [Self.environment["BABY_BLUE_LIVE_OPENCODE"]!])
         defer { service.stop() }
         service.connectors = { [AgentConnector(server: "lab", kind: .local, command: ["/usr/bin/python3", script.path(percentEncoded: false)],
                                                url: "", secrets: ["LAB_TOKEN": "unused"])] }
-        let target = ChatTarget(url: URL(string: "http://127.0.0.1:\(Self.environment["LAGOON_LIVE_PORT"] ?? "8000")")!,
-                                model: Self.environment["LAGOON_LIVE_MODEL"]!, acceptsImages: false, effort: "", context: 65536)
+        let target = ChatTarget(url: URL(string: "http://127.0.0.1:\(Self.environment["BABY_BLUE_LIVE_PORT"] ?? "8000")")!,
+                                model: Self.environment["BABY_BLUE_LIVE_MODEL"]!, acceptsImages: false, effort: "", context: 65536)
         func ask(_ effect: String) async throws -> (text: String, asked: [String]) {
             let place = AgentPlace(directory: folder, instructions: "", rules: [.init(action: "lab_*", resource: "*", effect: effect)])
             let deltas = try await service.reply(to: UUID(), history: [ChatMessage(role: .user, text: "Use the lab_secret tool and tell me the secret word, in one sentence. If you can't use it, say so.")],
@@ -372,7 +372,7 @@ struct LiveAgentTests {
         #expect(states["lab"] == "connected")
     }
 
-    @Test(.enabled(if: environment["LAGOON_LIVE_OPENCODE"] != nil && environment["LAGOON_LIVE_MODEL"] != nil))
+    @Test(.enabled(if: environment["BABY_BLUE_LIVE_OPENCODE"] != nil && environment["BABY_BLUE_LIVE_MODEL"] != nil))
     func theRealAgentCodesAsksAndUndoes() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "live-code-\(UUID().uuidString)")
         let repo = folder.appending(path: "repo", directoryHint: .isDirectory)
@@ -388,10 +388,10 @@ struct LiveAgentTests {
             git.waitUntilExit()
         }
         let service = AgentService(folder: folder, log: folder.appending(path: "agent.log"),
-                                   command: [Self.environment["LAGOON_LIVE_OPENCODE"]!])
+                                   command: [Self.environment["BABY_BLUE_LIVE_OPENCODE"]!])
         defer { service.stop() }
-        let target = ChatTarget(url: URL(string: "http://127.0.0.1:\(Self.environment["LAGOON_LIVE_PORT"] ?? "8000")")!,
-                                model: Self.environment["LAGOON_LIVE_MODEL"]!, acceptsImages: false, effort: "", context: 65536)
+        let target = ChatTarget(url: URL(string: "http://127.0.0.1:\(Self.environment["BABY_BLUE_LIVE_PORT"] ?? "8000")")!,
+                                model: Self.environment["BABY_BLUE_LIVE_MODEL"]!, acceptsImages: false, effort: "", context: 65536)
         let place = AgentPlace(directory: repo, instructions: "")
         let conversation = UUID()
         func turn(_ text: String, mode: ChatMode, again: Bool = false) async throws -> (text: String, asked: [String], turn: String?) {
@@ -428,13 +428,13 @@ struct LiveAgentTests {
         #expect(try String(contentsOf: repo.appending(path: "app.py"), encoding: .utf8).contains("'hi'"))
     }
 
-    @Test(.enabled(if: environment["LAGOON_LIVE_OPENCODE"] != nil && environment["LAGOON_LIVE_MODEL"] != nil))
+    @Test(.enabled(if: environment["BABY_BLUE_LIVE_OPENCODE"] != nil && environment["BABY_BLUE_LIVE_MODEL"] != nil))
     func theRealAgentReadsAProjectsDocuments() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "live-docs-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let service = AgentService(folder: folder, log: folder.appending(path: "agent.log"),
-                                   command: [Self.environment["LAGOON_LIVE_OPENCODE"]!])
+                                   command: [Self.environment["BABY_BLUE_LIVE_OPENCODE"]!])
         defer { service.stop() }
         let projects = ProjectStore(folder: folder.appending(path: "Projects"), defaults: .kept(in: folder))
         let project = projects.create(name: "Lab")
@@ -447,8 +447,8 @@ struct LiveAgentTests {
         try (filler + "\nThe freezer was serviced by technician Marisol Quint on 3 March.\n" + filler)
             .write(to: folder.appending(path: "log.txt"), atomically: true, encoding: .utf8)
         _ = await projects.addDocuments([folder.appending(path: "memo.docx"), folder.appending(path: "log.txt")], to: project.id)
-        let target = ChatTarget(url: URL(string: "http://127.0.0.1:\(Self.environment["LAGOON_LIVE_PORT"] ?? "8000")")!,
-                                model: Self.environment["LAGOON_LIVE_MODEL"]!, acceptsImages: false, effort: "", context: 20000)
+        let target = ChatTarget(url: URL(string: "http://127.0.0.1:\(Self.environment["BABY_BLUE_LIVE_PORT"] ?? "8000")")!,
+                                model: Self.environment["BABY_BLUE_LIVE_MODEL"]!, acceptsImages: false, effort: "", context: 20000)
         let question = "From the project's documents: what is the cold room's access code, and who serviced the freezer? Answer in one sentence."
         let deltas = try await service.reply(to: UUID(), history: [ChatMessage(role: .user, text: question)], with: target,
                                              files: folder, again: false, place: projects.place(of: project.id))
@@ -470,7 +470,7 @@ struct LiveAgentTests {
 @MainActor
 struct AgentChatScreenTests {
     @Test func theChatShowsTheAgentsQuestionThenItsToolCall() async throws {
-        let fake = try FakeRuntime("lagoon-agent-chat", launcher: "chat_server")
+        let fake = try FakeRuntime("babyblue-agent-chat", launcher: "chat_server")
         defer { try? FileManager.default.removeItem(at: fake.root) }
         let state = fake.state()
         defer { state.quit() }

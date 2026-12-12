@@ -1,4 +1,4 @@
-// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): chats go through the agent (AgentService); the app's name and its own folders come from Brand; documents pass the attachment checks
+// Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): chats go through the agent (AgentService); the app's name and its own folders come from Brand; documents pass the attachment checks
 import AppKit
 import Foundation
 import Observation
@@ -37,27 +37,27 @@ final class AppState {
     let installer: Installer
     let catalog: Catalog
     let chats: ChatStore
-    /// OpenCode, which chats go through (Lagoon); one set later, as a test's, is the chats' too.
+    /// OpenCode, which chats go through (Baby Blue); one set later, as a test's, is the chats' too.
     var agent: AgentService {
         didSet { chats.agent = agent }
     }
-    /// Where the web search key is kept (Lagoon).
+    /// Where the web search key is kept (Baby Blue).
     let searchKeychain: Keychain
-    /// The projects, and the one open (Lagoon).
+    /// The projects, and the one open (Baby Blue).
     let projects: ProjectStore
-    /// The connectors, MCP servers (Lagoon).
+    /// The connectors, MCP servers (Baby Blue).
     let connectors: ConnectorStore
-    /// The skills installed (Lagoon).
+    /// The skills installed (Baby Blue).
     let skills: SkillStore
-    /// Where the instructions for every chat are kept (Lagoon).
+    /// Where the instructions for every chat are kept (Baby Blue).
     let instructionsFile: URL
-    /// This Mac's memory in GB, which a test sets (Lagoon).
+    /// This Mac's memory in GB, which a test sets (Baby Blue).
     @ObservationIgnored var memory = Catalog.memory
     /// Whether the first launch welcomes the user (`Welcome`): the app's does, a test's doesn't; and
-    /// whether the welcome shows now (Lagoon).
+    /// whether the welcome shows now (Baby Blue).
     @ObservationIgnored var offersWelcome = false
     var showsWelcome = false
-    /// How large the Chat's words are (`Zoom`), kept between launches (Lagoon).
+    /// How large the Chat's words are (`Zoom`), kept between launches (Baby Blue).
     var zoom: Double = 1 {
         didSet {
             defaults.set(zoom, forKey: Zoom.key)
@@ -72,7 +72,7 @@ final class AppState {
     /// The open conversation's page, kept while the window shows something else, so that the Chat
     /// shows again at once.
     let transcript: Transcript
-    /// Lagoon's voice: replies read aloud.
+    /// Baby Blue's voice: replies read aloud.
     let voice: VoiceService
     /// Whether the Chat shows its sidebar, as the toolbar's button and ⌘B have it, from one launch
     /// to the next.
@@ -331,7 +331,7 @@ final class AppState {
             blocker = Blocker(title: "This Mac Can’t Run \(Brand.name)", symbol: "exclamationmark.triangle", message: reason)
             return
         }
-        // Lagoon runs on Macs with the memory its default model and the agent need.
+        // Baby Blue runs on Macs with the memory its default model and the agent need.
         if memory < Brand.minimumMemory {
             blocker = Blocker(title: "This Mac Can’t Run \(Brand.name)", symbol: "exclamationmark.triangle",
                               message: "\(Brand.name) needs a Mac with \(Brand.minimumMemory) GB of memory or more. This one has \(memory) GB.")
@@ -589,7 +589,7 @@ final class AppState {
     /// again (`ChatClient.prompt`); nil when they can go, or the model doesn't say its limits.
     nonisolated static func attachmentProblem(_ attachments: [Attachment], earlier: [Attachment] = [], vision: Bool,
                                               limits: Server.Limits?) -> String? {
-        // Documents are text, which every model reads (Lagoon).
+        // Documents are text, which every model reads (Baby Blue).
         let attachments = attachments.filter { $0.kind != .document }
         let earlier = earlier.filter { $0.kind != .document }
         guard !attachments.isEmpty else { return nil }
@@ -657,19 +657,19 @@ final class AppState {
         draft.forget(ids)
     }
 
-    /// The chats of project `id` (Lagoon).
+    /// The chats of project `id` (Baby Blue).
     func chats(in id: UUID) -> [Conversation] {
         chats.conversations.filter { ($0.project ?? Project.generalID) == id }
     }
 
-    /// Opens project `id`: a chat of another project that was open gives way to a new chat (Lagoon).
+    /// Opens project `id`: a chat of another project that was open gives way to a new chat (Baby Blue).
     func openProject(_ id: UUID) {
         projects.open = id
         if let open = chats.current, (open.project ?? Project.generalID) != id { newChat() }
     }
 
-    /// Deletes project `id` and its chats; the folder Lagoon kept for it goes to the Trash, and a
-    /// folder of the user's stays (Lagoon).
+    /// Deletes project `id` and its chats; the folder Baby Blue kept for it goes to the Trash, and a
+    /// folder of the user's stays (Baby Blue).
     func deleteProject(_ id: UUID) {
         guard id != Project.generalID else { return }
         delete(Set(chats(in: id).map(\.id)))
@@ -687,7 +687,7 @@ final class AppState {
     /// opened meanwhile (`ChatStore.stream`).
     func sendDraft() {
         guard canSendDraft, let target else { return }
-        // A new message stops what was read aloud (Lagoon).
+        // A new message stops what was read aloud (Baby Blue).
         voice.stop()
         let message = draft.message, chat = chats.selection
         chats.send(message.text, attachments: message.attachments, to: target) { [weak self] refused in
@@ -697,7 +697,7 @@ final class AppState {
         }
     }
 
-    /// The mic button (Lagoon): dictation into the open chat's draft, after what it holds.
+    /// The mic button (Baby Blue): dictation into the open chat's draft, after what it holds.
     func toggleDictation() {
         let kept = draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
         voice.toggleDictation { [weak self] heard in
@@ -706,7 +706,7 @@ final class AppState {
         }
     }
 
-    /// The Talk button (Lagoon): a spoken conversation in the open chat, what is said sent as
+    /// The Talk button (Baby Blue): a spoken conversation in the open chat, what is said sent as
     /// messages.
     func toggleTalk() {
         voice.toggleTalk(VoiceService.TalkApp(
@@ -728,7 +728,7 @@ final class AppState {
         chats.retry(with: target) { [weak self] refused in self?.draft.restore(refused) }
     }
 
-    /// What a chat goes to now, for the agent's own requests (Lagoon).
+    /// What a chat goes to now, for the agent's own requests (Baby Blue).
     var chatTarget: ChatTarget? { target }
 
     private var target: ChatTarget? {

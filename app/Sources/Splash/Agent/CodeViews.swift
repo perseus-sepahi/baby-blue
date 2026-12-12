@@ -1,4 +1,4 @@
-// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+// Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0); see NOTICE.
 
 import AppKit
 import SwiftUI
@@ -134,7 +134,7 @@ struct ChangesPanel: View {
                 }
             }
         } message: {
-            Text("Lagoon runs git init in “\(folder.lastPathComponent)”. Nothing else in the folder changes; from the next turn, changes show here and can be undone.")
+            Text("Baby Blue runs git init in “\(folder.lastPathComponent)”. Nothing else in the folder changes; from the next turn, changes show here and can be undone.")
         }
     }
 
@@ -227,25 +227,25 @@ struct DiffText: View {
 }
 
 extension AppState {
-    /// The folder `conversation`'s agent works in: its project's (Lagoon).
+    /// The folder `conversation`'s agent works in: its project's (Baby Blue).
     func folder(of conversation: Conversation) -> URL {
         projects.place(of: conversation.project).directory
     }
 
-    /// A terminal of the drawer in `folder` (Lagoon).
+    /// A terminal of the drawer in `folder` (Baby Blue).
     func openTerminal(in folder: URL) {
         drawer.add(TerminalSession(shell: drawer.shell(), environment: runtime.userEnvironment, folder: folder))
         showDrawer(.terminal)
     }
 
-    /// Undoes `conversation`'s last turn: its changes to files and its exchange (Lagoon).
+    /// Undoes `conversation`'s last turn: its changes to files and its exchange (Baby Blue).
     func undoLastTurn(of conversation: Conversation) async throws {
         guard let turn = conversation.messages.last?.turn else { return }
         try await agent.undo(conversation.id, from: turn)
         chats.dropLastExchange(of: conversation.id)
     }
 
-    /// Makes `conversation`'s folder a git repository (Lagoon).
+    /// Makes `conversation`'s folder a git repository (Baby Blue).
     func trackChanges(of conversation: Conversation) async throws {
         guard let target = chatTarget else { throw AgentService.Failure(errorDescription: "Start a model first.") }
         try await agent.trackChanges(in: folder(of: conversation), with: target)

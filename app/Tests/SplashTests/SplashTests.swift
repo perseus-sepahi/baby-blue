@@ -1,4 +1,4 @@
-// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): messages name the app through Brand.
+// Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): messages name the app through Brand.
 import AppKit
 import Foundation
 import Testing

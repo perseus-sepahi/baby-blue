@@ -1,10 +1,10 @@
-// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+// Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0); see NOTICE.
 import CryptoKit
 import FluidAudio
 import Foundation
 import Observation
 
-/// The voice models Lagoon downloads, as voice-models.json lists them (dev/tools/voice_manifest.py
+/// The voice models Baby Blue downloads, as voice-models.json lists them (dev/tools/voice_manifest.py
 /// writes it): for each pack, every file from a pinned Hugging Face revision, its size, SHA-256,
 /// and where it goes in the pack's folder.
 struct VoiceManifest: Decodable, Sendable {
@@ -54,7 +54,7 @@ enum VoicePack: String, CaseIterable, Sendable {
     /// Silero, which tells speech from silence in Talk mode.
     case talk = "talk"
 
-    /// Packs earlier versions downloaded that Lagoon no longer uses: the Persian voice and hearing.
+    /// Packs earlier versions downloaded that Baby Blue no longer uses: the Persian voice and hearing.
     static let retired = ["persian-speak", "persian-hear"]
 }
 
@@ -114,7 +114,7 @@ final class VoiceModels {
     func download(_ pack: VoicePack) async throws {
         if state(pack) == .ready { return }
         if let running = downloads[pack] { return try await running.value }
-        guard let files = manifest.packs[pack.rawValue] else { throw Failure("Lagoon has no \(pack.rawValue) voice pack.") }
+        guard let files = manifest.packs[pack.rawValue] else { throw Failure("Baby Blue has no \(pack.rawValue) voice pack.") }
         let (folder, session) = (folder, session)
         states[pack] = .downloading(0)
         let task = Task { [weak self] in
@@ -283,7 +283,7 @@ final class VoiceModels {
         }
         guard Self.matches(part, file) else {
             try? FileManager.default.removeItem(at: part)
-            throw Failure("A voice file didn't match what Lagoon expects (\(file.path)), so it wasn't kept.")
+            throw Failure("A voice file didn't match what Baby Blue expects (\(file.path)), so it wasn't kept.")
         }
         try? FileManager.default.removeItem(at: url)
         try FileManager.default.moveItem(at: part, to: url)

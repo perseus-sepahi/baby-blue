@@ -1,4 +1,4 @@
-// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+// Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0); see NOTICE.
 
 import AppKit
 import SwiftUI
@@ -111,7 +111,7 @@ struct ProjectRow: View {
     /// Where a project's chats work, as the list says it.
     static func where_(_ project: Project) -> String {
         if let folder = project.folder { return (folder as NSString).abbreviatingWithTildeInPath }
-        return project.isGeneral ? "Quick chats" : "Lagoon keeps its files"
+        return project.isGeneral ? "Quick chats" : "Baby Blue keeps its files"
     }
 
     var body: some View {
@@ -182,10 +182,10 @@ struct ProjectEditor: View {
                         }
                         HStack {
                             Button("Choose Another…") { choose() }
-                            Button("Let Lagoon Keep Its Files") { self.folder = nil }
+                            Button("Let Baby Blue Keep Its Files") { self.folder = nil }
                         }
                     } else {
-                        LabeledContent("Folder", value: "Lagoon keeps one for this project")
+                        LabeledContent("Folder", value: "Baby Blue keeps one for this project")
                         Button("Use a Folder on This Mac…") { choose() }
                     }
                 } header: {
@@ -226,7 +226,7 @@ struct ProjectEditor: View {
         } message: {
             let count = project.map { state.chats(in: $0.id).count } ?? 0
             Text(project?.folder == nil
-                 ? "Its \(count == 1 ? "chat" : "\(count) chats") will be deleted, and the files Lagoon kept for it moved to the Trash."
+                 ? "Its \(count == 1 ? "chat" : "\(count) chats") will be deleted, and the files Baby Blue kept for it moved to the Trash."
                  : "Its \(count == 1 ? "chat" : "\(count) chats") will be deleted. Your folder stays as it is.")
         }
     }

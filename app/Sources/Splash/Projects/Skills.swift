@@ -1,10 +1,10 @@
-// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+// Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0); see NOTICE.
 
 import Foundation
 import Observation
 
 /// A skill: a folder with a SKILL.md, whose front matter names it and says when to use it, and its
-/// body tells the model how. OpenCode offers the skills of Lagoon's library to the model, which
+/// body tells the model how. OpenCode offers the skills of Baby Blue's library to the model, which
 /// loads one when its description fits the task.
 struct Skill: Identifiable, Equatable, Sendable {
     let name: String
@@ -74,7 +74,7 @@ final class SkillStore {
     @discardableResult
     func install(from source: URL) throws -> Skill {
         let manager = FileManager.default
-        let scratch = manager.temporaryDirectory.appending(path: "lagoon-skill-\(UUID().uuidString)")
+        let scratch = manager.temporaryDirectory.appending(path: "babyblue-skill-\(UUID().uuidString)")
         defer { try? manager.removeItem(at: scratch) }
         var root = source
         if !((try? source.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false) {

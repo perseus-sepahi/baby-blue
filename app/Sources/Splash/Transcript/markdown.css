@@ -1,4 +1,4 @@
-/* Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): math as KaTeX draws it. */
+/* Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): math as KaTeX draws it. */
 /* The model's Markdown as the transcript draws it (markdown.js): text in the reading font, code
    outlined under its language, lists with their markers in a column, tables with rules between
    their rows, and code colored as Xcode colors it. */
@@ -125,7 +125,7 @@ pre code {
   background: none;
 }
 
-/* Lagoon: math as KaTeX draws it (katex/katex.min.css), at KaTeX's size, a formula on a line of
+/* Baby Blue: math as KaTeX draws it (katex/katex.min.css), at KaTeX's size, a formula on a line of
    its own centered and scrolling sideways when wider than the reply; as the model wrote it, in
    code's type, until then, while a block of it streams open, or where KaTeX can't read it. */
 span.math:not(.typeset) {

@@ -1,4 +1,4 @@
-// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+// Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0); see NOTICE.
 
 import Foundation
 import Observation
@@ -200,7 +200,7 @@ enum LoginPath {
         await Task.detached {
             let process = Process()
             process.executableURL = URL(filePath: shell)
-            process.arguments = ["-ilc", "printf '\\n__LAGOON_PATH__%s\\n' \"$PATH\""]
+            process.arguments = ["-ilc", "printf '\\n__BABY_BLUE_PATH__%s\\n' \"$PATH\""]
             let output = Pipe()
             process.standardOutput = output
             process.standardError = FileHandle.nullDevice
@@ -211,8 +211,8 @@ enum LoginPath {
             let data = output.fileHandleForReading.readDataToEndOfFile()
             process.waitUntilExit()
             let text = String(decoding: data, as: UTF8.self)
-            return text.split(separator: "\n").first { $0.hasPrefix("__LAGOON_PATH__") }
-                .map { String($0.dropFirst("__LAGOON_PATH__".count)) }
+            return text.split(separator: "\n").first { $0.hasPrefix("__BABY_BLUE_PATH__") }
+                .map { String($0.dropFirst("__BABY_BLUE_PATH__".count)) }
                 .flatMap { $0.isEmpty ? nil : $0 }
         }.value
     }

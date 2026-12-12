@@ -1,4 +1,4 @@
-// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): the status mark is LagoonMark, in Lagoon's turquoise.
+// Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): the status mark is AppMark, in Baby Blue's turquoise.
 import AppKit
 import SwiftUI
 
@@ -121,10 +121,10 @@ struct StatusMark: View {
                 TimelineView(.animation(minimumInterval: 1.0 / 30, paused: shown != .loading || Motion.reduced)) { context in
                     let spread = spread(at: context.date)
                     ZStack {
-                        LagoonMark(spread: spread)
+                        AppMark(spread: spread)
                             .fill(shown == .off ? HierarchicalShapeStyle.tertiary : .secondary)
                             .opacity(shown == .on || shown == .asleep ? 0 : 1)
-                        LagoonMark(spread: spread)
+                        AppMark(spread: spread)
                             .fill(.splash)
                             .opacity(shown == .on ? 1 : shown == .asleep ? 0.4 : 0)
                     }

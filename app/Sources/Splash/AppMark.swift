@@ -1,13 +1,13 @@
-// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+// Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0); see NOTICE.
 
 import AppKit
 import SwiftUI
 
-/// Lagoon's mark, as the app icon draws it (app/AppIcon.icon/Assets/mark.svg, written from this
-/// shape by dev/tools/lagoon_mark): a ring of reef open at its upper right, a pearl in the opening,
+/// Baby Blue's mark, as the app icon draws it (app/AppIcon.icon/Assets/mark.svg, written from this
+/// shape by dev/tools/app_mark): a ring of reef open at its upper right, a pearl in the opening,
 /// and two calm waves on the water it holds. `spread` is how far the water has settled, from 0, the
 /// reef alone, to 1, the icon's pose; the mark keeps its place and size at every spread.
-struct LagoonMark: Shape {
+struct AppMark: Shape {
     var spread = 1.0
 
     var animatableData: Double {
@@ -87,7 +87,7 @@ struct LagoonMark: Shape {
     static func menuBarImage(serving: Bool) -> NSImage {
         let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { rect in
             NSColor.black.withAlphaComponent(serving ? 1 : 0.45).setFill()
-            NSBezierPath(cgPath: LagoonMark().path(in: rect.insetBy(dx: 1, dy: 1)).cgPath).fill()
+            NSBezierPath(cgPath: AppMark().path(in: rect.insetBy(dx: 1, dy: 1)).cgPath).fill()
             return true
         }
         image.isTemplate = true

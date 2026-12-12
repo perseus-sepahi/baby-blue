@@ -1,4 +1,4 @@
-// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): math typeset by KaTeX, and $…$.
+// Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): math typeset by KaTeX, and $…$.
 // The model's Markdown as the transcript draws it, with the runtime's markdown-it, highlight.js and
 // the web chat's link rules (markdown-links.js), which the app adds to the page before its scripts:
 // no raw HTML, its line breaks kept, and a bare web address a link, as one written is, by the same
@@ -65,10 +65,10 @@ const markdown = (() => {
     };
   }
 
-  // Math as the model wrote it, \( \), \[ \] or $$ $$ around it (Lagoon: or $ $, by `dollar`'s
+  // Math as the model wrote it, \( \), \[ \] or $$ $$ around it (Baby Blue: or $ $, by `dollar`'s
   // rule): Markdown takes their backslashes for escapes and their * and _ for emphasis, which
   // breaks them. Each is its text whole, its marks with it, and its TeX apart, which KaTeX draws
-  // (Lagoon, `typeset`); a line that starts with one is a block of it to the line that ends it,
+  // (Baby Blue, `typeset`); a line that starts with one is a block of it to the line that ends it,
   // or, while that has not come, to the end of its paragraph, so that a formula that streams
   // draws as one from its first line, in code's type until it closes. A $$ with another $ beside
   // it is left alone, as a tier of price writes it ($$$).
@@ -142,7 +142,7 @@ const markdown = (() => {
     };
   }
 
-  // Lagoon: $…$, as models write math within a line, by Pandoc's rule, which leaves prices and
+  // Baby Blue: $…$, as models write math within a line, by Pandoc's rule, which leaves prices and
   // variables alone: the $ that opens has no space after it and no letter, digit, backslash or $
   // before it; the first $ after it closes, with no space before it and no letter, digit or $
   // after it, or there is none ("$5 and $10", "$HOME/$USER" stay text). A number alone is no
@@ -165,7 +165,7 @@ const markdown = (() => {
     return true;
   }
 
-  // Lagoon: each formula drawn as math by KaTeX (MIT, katex/), from its TeX; as the model wrote
+  // Baby Blue: each formula drawn as math by KaTeX (MIT, katex/), from its TeX; as the model wrote
   // it where KaTeX is missing or can't read it. One drawn stays as it is while the reply around it
   // streams (`morph`), and is drawn again only if its TeX changes.
   function typeset(container) {
@@ -409,7 +409,7 @@ const markdown = (() => {
 
   function morph(node, fresh) {
     if (node.nodeType !== fresh.nodeType || node.nodeName !== fresh.nodeName) return node.replaceWith(fresh);
-    // Lagoon: a formula KaTeX drew from the same TeX stays as it is drawn.
+    // Baby Blue: a formula KaTeX drew from the same TeX stays as it is drawn.
     if (node.typeset !== undefined && node.typeset === fresh.getAttribute('data-tex')) return;
     if (node.nodeType !== Node.ELEMENT_NODE) {
       if (node.data !== fresh.data) node.data = fresh.data;

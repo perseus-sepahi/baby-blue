@@ -1,8 +1,8 @@
-// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+// Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0); see NOTICE.
 
 import SwiftUI
 
-/// What the app's first launch shows over the window: what Lagoon is, and three steps, the model to
+/// What the app's first launch shows over the window: what Baby Blue is, and three steps, the model to
 /// download, a web search key and a folder to work in, the last two optional.
 struct Welcome: View {
     @Environment(AppState.self) private var state
@@ -15,7 +15,7 @@ struct Welcome: View {
         let downloading = state.installer.running
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 14) {
-                LagoonMark()
+                AppMark()
                     .fill(.splash)
                     .frame(width: 44, height: 44)
                 VStack(alignment: .leading, spacing: 3) {

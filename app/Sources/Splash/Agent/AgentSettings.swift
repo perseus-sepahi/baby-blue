@@ -1,8 +1,8 @@
-// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+// Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0); see NOTICE.
 
 import SwiftUI
 
-/// Lagoon's Settings window: web search, and connectors.
+/// Baby Blue's Settings window: web search, and connectors.
 struct AgentSettings: View {
     var body: some View {
         TabView {

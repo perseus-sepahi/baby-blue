@@ -1,4 +1,4 @@
-// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): test windows open unseen (orderFrontUnseen).
+// Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): test windows open unseen (orderFrontUnseen).
 import AppKit
 import SwiftUI
 import WebKit

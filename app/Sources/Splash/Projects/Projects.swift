@@ -1,15 +1,15 @@
-// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+// Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0); see NOTICE.
 
 import Foundation
 import Observation
 
 /// A project: chats that share instructions and a folder. Its chats work in its folder, the user's
-/// own where one is chosen, else one Lagoon keeps for it; its instructions go to each of its chats.
+/// own where one is chosen, else one Baby Blue keeps for it; its instructions go to each of its chats.
 struct Project: Codable, Identifiable, Equatable, Sendable {
     var id = UUID()
     var name: String
     var instructions = ""
-    /// A folder of the user's, by path; nil for one Lagoon keeps.
+    /// A folder of the user's, by path; nil for one Baby Blue keeps.
     var folder: String?
     var created = Date.now
     /// The documents added to it, as their text, in its Documents folder; nil for none.
@@ -65,7 +65,7 @@ final class ProjectStore {
         didSet { defaults.set(open.uuidString, forKey: Self.openKey) }
     }
 
-    /// Where the projects are kept, and the folders Lagoon keeps for them.
+    /// Where the projects are kept, and the folders Baby Blue keeps for them.
     let folder: URL
     private let defaults: UserDefaults
     private static let openKey = "openProject"
@@ -116,20 +116,20 @@ final class ProjectStore {
         write(project)
     }
 
-    /// Deletes project `id`, never General, and moves the folder Lagoon kept for it to the Trash; a
+    /// Deletes project `id`, never General, and moves the folder Baby Blue kept for it to the Trash; a
     /// folder of the user's stays where it is. Its chats are the caller's to delete.
     func delete(_ id: UUID) {
         guard id != Project.generalID, let project = projects.first(where: { $0.id == id }) else { return }
         projects.removeAll { $0.id == id }
         try? FileManager.default.removeItem(at: file(id))
-        // The folder Lagoon kept for it, which holds its documents, goes to the Trash; a folder of
+        // The folder Baby Blue kept for it, which holds its documents, goes to the Trash; a folder of
         // the user's stays.
         let kept = keptFolder(of: project)
         if FileManager.default.fileExists(atPath: kept.path) { try? FileManager.default.trashItem(at: kept, resultingItemURL: nil) }
         if open == id { open = Project.generalID }
     }
 
-    /// The folder project `id`'s chats work in, made where Lagoon keeps it.
+    /// The folder project `id`'s chats work in, made where Baby Blue keeps it.
     func place(of id: UUID?) -> AgentPlace {
         let project = project(id)
         let directory = project.folder.map { URL(filePath: $0, directoryHint: .isDirectory) } ?? keptFolder(of: project)
@@ -140,8 +140,8 @@ final class ProjectStore {
         return AgentPlace(directory: directory, instructions: project.instructions, documents: documents)
     }
 
-    /// Where a project's documents are kept: in the folder Lagoon keeps for it, inside the folder its
-    /// chats work in unless it has one of the user's, where Lagoon writes nothing.
+    /// Where a project's documents are kept: in the folder Baby Blue keeps for it, inside the folder its
+    /// chats work in unless it has one of the user's, where Baby Blue writes nothing.
     func documentsFolder(of project: Project) -> URL {
         keptFolder(of: project).appending(path: "Documents", directoryHint: .isDirectory)
     }
@@ -210,7 +210,7 @@ final class ProjectStore {
         update(project)
     }
 
-    /// The folder Lagoon keeps for a project with none of the user's: General's as before projects.
+    /// The folder Baby Blue keeps for a project with none of the user's: General's as before projects.
     func keptFolder(of project: Project) -> URL {
         folder.appending(path: project.isGeneral ? "General" : project.id.uuidString, directoryHint: .isDirectory)
     }

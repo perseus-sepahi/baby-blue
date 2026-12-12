@@ -1,4 +1,4 @@
-// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+// Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0); see NOTICE.
 
 import Foundation
 import Testing
@@ -80,7 +80,7 @@ struct ProjectTests {
 @MainActor
 struct ProjectScreenTests {
     @Test func theSidebarShowsTheOpenProjectsChats() async throws {
-        let fake = try FakeRuntime("lagoon-projects", launcher: "chat_server")
+        let fake = try FakeRuntime("babyblue-projects", launcher: "chat_server")
         defer { try? FileManager.default.removeItem(at: fake.root) }
         let state = fake.state()
         defer { state.quit() }
@@ -112,7 +112,7 @@ struct ProjectScreenTests {
 @MainActor
 struct FolderChoiceTests {
     @Test func aFolderChosenIsAProjectOfItsOwn() async throws {
-        let fake = try FakeRuntime("lagoon-folder", launcher: "chat_server")
+        let fake = try FakeRuntime("babyblue-folder", launcher: "chat_server")
         defer { try? FileManager.default.removeItem(at: fake.root) }
         let folder = fake.root.appending(path: "thesis-code", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

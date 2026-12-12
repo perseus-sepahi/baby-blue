@@ -1,4 +1,4 @@
-// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+// Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0); see NOTICE.
 
 import Foundation
 import Testing
@@ -34,7 +34,7 @@ struct ConnectorTests {
     @Test func connectorsAreKeptTheirSecretsInTheKeychainAlone() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "connectors-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
-        let service = "Lagoon Tests \(UUID().uuidString)"
+        let service = "Baby Blue Tests \(UUID().uuidString)"
         let store = ConnectorStore(file: folder.appending(path: "Connectors.json"), keychainService: service)
         var lab = Connector(name: "Lab", kind: .local, command: "python3 lab.py")
         try store.save(lab, secrets: ["LAB_TOKEN": "s3cret"])
@@ -71,11 +71,11 @@ struct ConnectorTests {
         let lab = try #require(servers["lab"] as? [String: Any])
         #expect(lab["command"] as? [String] == ["python3", "lab.py"])
         #expect(lab["codemode"] as? Bool == false)
-        #expect((lab["environment"] as? [String: String])?["LAB_TOKEN"] == "{env:LAGOON_MCP_0_0}")
+        #expect((lab["environment"] as? [String: String])?["LAB_TOKEN"] == "{env:BABY_BLUE_MCP_0_0}")
         let web = try #require(servers["web"] as? [String: Any])
-        #expect((web["headers"] as? [String: String])?["Authorization"] == "{env:LAGOON_MCP_1_0}")
+        #expect((web["headers"] as? [String: String])?["Authorization"] == "{env:BABY_BLUE_MCP_1_0}")
         let environment = configuration.environment(root: URL(filePath: "/tmp/a"), password: "p", base: ["PATH": "/bin"])
-        #expect(environment["LAGOON_MCP_0_0"] == "s3cret" && environment["LAGOON_MCP_1_0"] == "Bearer t")
+        #expect(environment["BABY_BLUE_MCP_0_0"] == "s3cret" && environment["BABY_BLUE_MCP_1_0"] == "Bearer t")
         #expect(environment["PATH"] == "/opt/tools/bin:/usr/bin")
     }
 
@@ -105,7 +105,7 @@ struct ConnectorTests {
 @MainActor
 struct ConnectorScreenTests {
     @Test func theSettingsListConnectorsAndWhatTheyNeed() async throws {
-        let fake = try FakeRuntime("lagoon-connectors", launcher: "chat_server")
+        let fake = try FakeRuntime("babyblue-connectors", launcher: "chat_server")
         defer { try? FileManager.default.removeItem(at: fake.root) }
         let state = fake.state()
         defer { state.quit() }

@@ -1,4 +1,4 @@
-# Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): the fork's names, no release key yet, the pinned runtime.
+# Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): the fork's names, no release key yet, the pinned runtime.
 import base64
 import io
 import os
@@ -14,7 +14,7 @@ from unittest import mock
 from dev.tools import package, package_app
 
 THIN_ARM64 = bytes.fromhex("cffaedfe0c000001")
-# The release key's public half, SPARKLE_PUBLIC_KEY: the Lagoon fork's own.
+# The release key's public half, SPARKLE_PUBLIC_KEY: the Baby Blue fork's own.
 RELEASE_KEY = "sG86Tb/YKzLeWnSMVsewYGQgXF3yEyh7kgAygLiJqOs="
 SPARKLE = "APP/Contents/Frameworks/Sparkle.framework"
 
@@ -84,9 +84,9 @@ class PackageAppTests(unittest.TestCase):
             info,
             {
                 "CFBundleIdentifier": "io.github.perseus-sepahi.lagoon",
-                "CFBundleName": "Lagoon",
-                "CFBundleDisplayName": "Lagoon",
-                "CFBundleExecutable": "Lagoon",
+                "CFBundleName": "Baby Blue",
+                "CFBundleDisplayName": "Baby Blue",
+                "CFBundleExecutable": "Baby Blue",
                 "CFBundlePackageType": "APPL",
                 "CFBundleShortVersionString": "1.4.1",
                 "CFBundleVersion": "1505",
@@ -95,11 +95,11 @@ class PackageAppTests(unittest.TestCase):
                 "LSMinimumSystemVersion": "26.4",
                 "LSApplicationCategoryType": "public.app-category.developer-tools",
                 "NSHighResolutionCapable": True,
-                "NSMicrophoneUsageDescription": "Lagoon listens only while you dictate or talk to it. "
+                "NSMicrophoneUsageDescription": "Baby Blue listens only while you dictate or talk to it. "
                 "What you say stays on this Mac.",
                 "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
-                "NSHumanReadableCopyright": "Copyright © Inco AI. Lagoon changes © 2026 its contributors.",
-                "SUFeedURL": "https://raw.githubusercontent.com/perseus-sepahi/lagoon/"
+                "NSHumanReadableCopyright": "Copyright © Inco AI. Baby Blue changes © 2026 its contributors.",
+                "SUFeedURL": "https://raw.githubusercontent.com/perseus-sepahi/baby-blue/"
                 "updates/appcast.xml",
             },
         )
@@ -378,7 +378,7 @@ class PackageAppTests(unittest.TestCase):
                 [*signed, f"{SPARKLE}/Versions/B/Autoupdate"],
                 [*signed, f"{SPARKLE}/Versions/B/Updater.app"],
                 [*signed, SPARKLE],
-                # The app with its own entitlements: the microphone (Lagoon).
+                # The app with its own entitlements: the microphone (Baby Blue).
                 [*signed, "--entitlements", str(package_app.APP_ENTITLEMENTS), "APP"],
             ],
         )
@@ -412,8 +412,8 @@ class PackageAppTests(unittest.TestCase):
 
     def test_the_disk_image_is_lzfse_and_signed_with_its_own_identifier(self):
         built = [
-            ["ditto", "APP", "FOLDER/Lagoon/Splash.app"],
-            ["hdiutil", "create", "-volname", "Lagoon", "-srcfolder", "FOLDER/Lagoon"]
+            ["ditto", "APP", "FOLDER/Baby Blue/Splash.app"],
+            ["hdiutil", "create", "-volname", "Baby Blue", "-srcfolder", "FOLDER/Baby Blue"]
             + ["-format", "ULFO", "FOLDER/Splash-1.5.0.dmg"],
         ]
         self.assertEqual(self.image_commands("-"), built)
@@ -428,7 +428,7 @@ class PackageAppTests(unittest.TestCase):
         )
 
     def test_the_runtime_copied_must_be_the_pinned_release(self):
-        # Added by the Lagoon fork: the app bundles Inco's prebuilt runtime.
+        # Added by the Baby Blue fork: the app bundles Inco's prebuilt runtime.
         with tempfile.TemporaryDirectory() as temporary:
             source, destination = Path(temporary) / "source", Path(temporary) / "app"
             source.mkdir()
@@ -450,7 +450,7 @@ class PackageAppTests(unittest.TestCase):
                 package_app.fetch_runtime(cache)
 
     def test_the_acknowledgements_hold_every_license_shipped(self):
-        # Added by the Lagoon fork: the Acknowledgements window shows this file.
+        # Added by the Baby Blue fork: the Acknowledgements window shows this file.
         with tempfile.TemporaryDirectory() as temporary:
             package_app.write_acknowledgements(Path(temporary))
             text = (Path(temporary) / "Acknowledgements.txt").read_text()

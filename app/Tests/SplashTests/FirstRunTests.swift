@@ -1,4 +1,4 @@
-// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+// Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0); see NOTICE.
 
 import Foundation
 import Testing
@@ -10,7 +10,7 @@ import Testing
 @MainActor
 struct FirstRunTests {
     @Test func aMacWithLessThan48GBIsStoppedAndToldWhy() async throws {
-        let fake = try FakeRuntime("lagoon-memory", launcher: "chat_server")
+        let fake = try FakeRuntime("babyblue-memory", launcher: "chat_server")
         defer { try? FileManager.default.removeItem(at: fake.root) }
         let state = fake.state()
         defer { state.quit() }
@@ -21,7 +21,7 @@ struct FirstRunTests {
     }
 
     @Test func theDefaultModelComesFirstWithItsVision() async throws {
-        let fake = try FakeRuntime("lagoon-default", launcher: "chat_server")
+        let fake = try FakeRuntime("babyblue-default", launcher: "chat_server")
         defer { try? FileManager.default.removeItem(at: fake.root) }
         let state = fake.state()
         defer { state.quit() }
@@ -33,7 +33,7 @@ struct FirstRunTests {
     }
 
     @Test func theWelcomeShowsOnTheAppsFirstLaunchAlone() async throws {
-        let fake = try FakeRuntime("lagoon-welcome", launcher: "chat_server")
+        let fake = try FakeRuntime("babyblue-welcome", launcher: "chat_server")
         defer { try? FileManager.default.removeItem(at: fake.root) }
         let state = fake.state()
         await state.launch()
@@ -57,7 +57,7 @@ struct FirstRunTests {
 struct WelcomeScreenTests {
     @Test func theWelcomePictured() async throws {
         guard Snapshot.directory != nil else { return }
-        let fake = try FakeRuntime("lagoon-welcome-picture", launcher: "chat_server")
+        let fake = try FakeRuntime("babyblue-welcome-picture", launcher: "chat_server")
         defer { try? FileManager.default.removeItem(at: fake.root) }
         let state = fake.state()
         defer { state.quit() }

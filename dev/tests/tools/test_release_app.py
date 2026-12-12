@@ -1,4 +1,4 @@
-# Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): skipped until M8.
+# Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): skipped until M8.
 import base64
 import io
 import json
@@ -47,9 +47,9 @@ def identities(*listed):
     return "\n".join([*lines, f"     {len(listed)} valid identities found", ""])
 
 
-# Lagoon fork: Inco's release pipeline (notarized DMG, appcast, cask) is set up
+# Baby Blue fork: Inco's release pipeline (notarized DMG, appcast, cask) is set up
 # for the fork, with its own Sparkle key and final name, at milestone M8.
-@unittest.skip("the fork releases with dev/tools/release_lagoon.sh, not Inco's pipeline")
+@unittest.skip("the fork releases with dev/tools/release_baby_blue.sh, not Inco's pipeline")
 class ReleaseAppTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()

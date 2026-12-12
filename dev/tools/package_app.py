@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the app around a pinned, prebuilt Splash runtime, sign it, and wrap it in a DMG.
 
-Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): the app's name, bundle ID,
+Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): the app's name, bundle ID,
 copyright and update feed are the fork's (APP_NAME, BUNDLE_ID), Sparkle is off until the fork
 has its own release key, and the runtime is copied from Inco's pinned release
 (PINNED_RUNTIME) instead of being built from source."""
@@ -25,28 +25,34 @@ sys.path.insert(0, str(ROOT))
 
 from dev.tools import package  # noqa: E402
 
-# The app's name: the bundle's, its executable's, the disk image's. It matches
-# Brand.name in app/Sources/Splash/Brand.swift. A working name until the final
-# one is chosen, as is the bundle ID.
-APP_NAME = "Lagoon"
+# The app's name: the bundle's, its executable's, the disk image's volume. It
+# matches Brand.name in app/Sources/Splash/Brand.swift. The bundle ID keeps the
+# app's first name, Lagoon: a Mac keeps the app's settings, its Keychain items'
+# access and the microphone permission by it, and updates find the app by it.
+APP_NAME = "Baby Blue"
 BUNDLE_ID = "io.github.perseus-sepahi.lagoon"
+# The disk image's file, the same in every release, so that the website's link
+# to the latest release's (…/releases/latest/download/Baby-Blue.dmg) never changes.
+IMAGE_NAME = "Baby-Blue.dmg"
 # The fork's repository, where its releases will be published.
-FORK_REPOSITORY = "perseus-sepahi/lagoon"
+FORK_REPOSITORY = "perseus-sepahi/baby-blue"
 # Where the app is released: each release carries the app's disk image and the
 # appcast that offers it (docs/package.md, Updates).
 RELEASES = f"https://github.com/{FORK_REPOSITORY}/releases"
-# The appcast the app checks for updates (Lagoon): appcast.xml on the fork's
-# `updates` branch, which each release replaces (dev/tools/release_lagoon.sh),
+# The appcast the app checks for updates (Baby Blue): appcast.xml on the fork's
+# `updates` branch, which each release replaces (dev/tools/release_baby_blue.sh),
 # not the latest release's, which GitHub's latest link leaves out while
-# releases are pre-releases. Every app shipped keeps this URL, so it never
-# changes.
+# releases are pre-releases. Lagoon 0.8.4–0.9.0, shipped before the rename,
+# check the repository's first address, perseus-sepahi/lagoon, which GitHub
+# sends on to this one.
 APPCAST_URL = f"https://raw.githubusercontent.com/{FORK_REPOSITORY}/updates/appcast.xml"
 # The release key's public half, as Sparkle's generate_keys prints it
 # (docs/package.md, Updates): the app takes an update whose disk image the
 # private half signed or, to replace a lost key, one signed with the app's
 # Developer ID. Without it, the app checks for no update.
 # The fork's own release key's public half (generate_keys --account
-# lagoon-updates, 2026-12-09); its private half is in the release maker's
+# lagoon-updates, 2026-12-09, the Keychain item keeping the app's first name);
+# its private half is in the release maker's
 # Keychain. The app takes an update only if that half signed it, so neither
 # Inco's releases nor anyone else's can replace it.
 SPARKLE_PUBLIC_KEY = "sG86Tb/YKzLeWnSMVsewYGQgXF3yEyh7kgAygLiJqOs="
@@ -76,7 +82,7 @@ MACH_O_MAGICS = frozenset(
         "cafebabf",
     )
 )
-# OpenCode, the agent the app runs (Lagoon): the release's archive, downloaded
+# OpenCode, the agent the app runs (Baby Blue): the release's archive, downloaded
 # once into dist/cache and checked against its SHA-256, or the binary given
 # with --opencode. It goes in Contents/Resources/opencode.
 PINNED_OPENCODE = {
@@ -88,8 +94,8 @@ PINNED_OPENCODE = {
 # What OpenCode, a Bun program, needs under the hardened runtime: JavaScript
 # compiles to code at run time.
 OPENCODE_ENTITLEMENTS = ROOT / "dev/tools/opencode.entitlements"
-# What the app itself needs under the hardened runtime: the microphone (Lagoon).
-APP_ENTITLEMENTS = ROOT / "dev/tools/lagoon.entitlements"
+# What the app itself needs under the hardened runtime: the microphone (Baby Blue).
+APP_ENTITLEMENTS = ROOT / "dev/tools/baby-blue.entitlements"
 # The app's own resources, the Chat's transcript page among them: the bundle
 # SwiftPM builds beside the executable, which the app reads from
 # Contents/Resources (Bundle.resources, app/Sources/Splash/WebPage.swift).
@@ -157,7 +163,7 @@ def info_plist(version, build, macos_min):
         "LSMinimumSystemVersion": macos_min,
         "LSApplicationCategoryType": "public.app-category.developer-tools",
         "NSHighResolutionCapable": True,
-        # Lagoon's dictation and Talk: macOS shows this as it asks for the microphone.
+        # Baby Blue's dictation and Talk: macOS shows this as it asks for the microphone.
         "NSMicrophoneUsageDescription": f"{APP_NAME} listens only while you dictate or talk to it. "
         "What you say stays on this Mac.",
         # The app's chat, health and status requests go to its own server,
@@ -231,7 +237,7 @@ def compile_icon(resources, macos_min):
 def copy_resources(products, resources):
     """Copy the app's resource bundle, which SwiftPM built into products, into
     resources: a bundle at the .app's root would leave it unsealed. FluidAudio's
-    resource bundles go beside it, where their Bundle.module looks (Lagoon)."""
+    resource bundles go beside it, where their Bundle.module looks (Baby Blue)."""
     shutil.copytree(
         products / RESOURCE_BUNDLE, resources / RESOURCE_BUNDLE, symlinks=True
     )
@@ -341,9 +347,9 @@ def copy_runtime(destination, source=None, cache=None):
 
 
 # The notices and licenses of what the app ships, in the order its
-# Acknowledgements window shows them (Lagoon).
+# Acknowledgements window shows them (Baby Blue).
 ACKNOWLEDGEMENTS = (
-    ("Lagoon", "NOTICE"),
+    ("Baby Blue", "NOTICE"),
     ("Splash, by Inco AI (Apache License 2.0)", "LICENSE"),
     ("Third-party code in Splash's runtime", "THIRD_PARTY_NOTICES"),
     ("OpenCode (MIT)", "dev/licenses/opencode-LICENSE"),
@@ -533,7 +539,7 @@ def main(argv=None):
         parser.error("release version must start with x.y.z, e.g. 1.4.1-36-g6e9dfe3f")
     dist = args.dist.resolve()
     dist.mkdir(parents=True, exist_ok=True)
-    image = dist / f"{APP_NAME}-{args.version}.dmg"
+    image = dist / IMAGE_NAME
     if args.target == "dmg" and image.exists():
         parser.error(f"release already exists: {image}")
     app = build_app(dist, args.version, args.macos_min, args.sign, args.runtime, args.opencode)

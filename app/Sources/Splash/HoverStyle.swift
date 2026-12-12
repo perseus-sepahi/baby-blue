@@ -1,4 +1,4 @@
-// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): text sizes follow the zoom (Zoom).
+// Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): text sizes follow the zoom (Zoom).
 import SwiftUI
 
 /// The look of the app's own buttons: plain, with a rounded highlight under the pointer, a little

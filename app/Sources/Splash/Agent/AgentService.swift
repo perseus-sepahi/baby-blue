@@ -1,4 +1,4 @@
-// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+// Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0); see NOTICE.
 
 import Foundation
 import Observation
@@ -49,10 +49,10 @@ final class AgentService {
         let errorDescription: String?
     }
 
-    /// OpenCode as the app bundles it (Resources/opencode/opencode), or as `LAGOON_OPENCODE` names it
+    /// OpenCode as the app bundles it (Resources/opencode/opencode), or as `BABY_BLUE_OPENCODE` names it
     /// for development.
     static func bundledCommand(environment: [String: String] = ProcessInfo.processInfo.environment) -> [String]? {
-        let candidates = [environment["LAGOON_OPENCODE"].map { URL(filePath: $0) },
+        let candidates = [environment["BABY_BLUE_OPENCODE"].map { URL(filePath: $0) },
                           Bundle.main.resourceURL?.appending(path: "opencode/opencode")]
         return candidates.compactMap { $0 }.first { FileManager.default.isExecutableFile(atPath: $0.path) }.map { [$0.path] }
     }
@@ -102,7 +102,7 @@ final class AgentService {
     }
 
     private func start(_ configuration: AgentConfiguration) async throws -> AgentClient {
-        guard let command else { throw Failure(errorDescription: "This copy of Lagoon has no agent (OpenCode).") }
+        guard let command else { throw Failure(errorDescription: "This copy of Baby Blue has no agent (OpenCode).") }
         phase = .starting
         let manager = FileManager.default
         let config = root.appending(path: "config/opencode")

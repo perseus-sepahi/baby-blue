@@ -1,4 +1,4 @@
-// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+// Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0); see NOTICE.
 
 import AppKit
 import CoreText
@@ -74,7 +74,7 @@ struct DocumentTests {
         let place = store.place(of: project.id)
         #expect(place.documents.map(\.name) == ["a.txt", "b.md"])
         #expect(try String(contentsOf: place.documents[0].url, encoding: .utf8) == "# a.txt\n\nLine one.\n")
-        // Lagoon's folder for the project holds them, inside where its chats work.
+        // Baby Blue's folder for the project holds them, inside where its chats work.
         #expect(place.documents[0].url.path.hasPrefix(place.directory.path))
         // The same name again gets one of its own.
         _ = await store.addDocuments([folder.appending(path: "a.txt")], to: project.id)

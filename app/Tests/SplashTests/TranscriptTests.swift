@@ -1,4 +1,4 @@
-// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): messages carry tools, permission and the working line.
+// Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): messages carry tools, permission and the working line.
 import AppKit
 import Foundation
 import SwiftUI
@@ -337,7 +337,7 @@ struct TranscriptTests {
         #expect(try await text() == thought)
     }
 
-    // Lagoon: an agent's reply says under it what it does while it works, and nothing once it ends.
+    // Baby Blue: an agent's reply says under it what it does while it works, and nothing once it ends.
     @Test func anAgentsReplyShowsWhatItDoesUnderItWhileItWorks() async throws {
         let (transcript, webView, window) = try await shownPage()
         defer { window.orderOut(nil) }
@@ -371,7 +371,7 @@ struct TranscriptTests {
         #expect(try await settled(working) { $0 == "hidden" } == "hidden")
     }
 
-    // Lagoon: a reply's speaker button asks the app to read it, which the page then marks.
+    // Baby Blue: a reply's speaker button asks the app to read it, which the page then marks.
     @Test func theSpeakerButtonAsksToReadAndTheReplyShowsItIsRead() async throws {
         let (transcript, webView, window) = try await shownPage()
         defer { window.orderOut(nil) }
@@ -941,7 +941,7 @@ struct TranscriptPictures {
         }
     }
 
-    // Lagoon: a reply read aloud, its speaker button a stop button, and one that isn't.
+    // Baby Blue: a reply read aloud, its speaker button a stop button, and one that isn't.
     @Test func whileAReplyIsReadAloud() async throws {
         try Showcase.requireScripts()
         let transcript = Transcript(runtime: Showcase.runtime, attachments: Showcase.attachments)
@@ -963,7 +963,7 @@ struct TranscriptPictures {
         }
     }
 
-    // Lagoon: math as equations, a reply like the one the user showed drawn as code.
+    // Baby Blue: math as equations, a reply like the one the user showed drawn as code.
     @Test func mathShowsAsEquations() async throws {
         try Showcase.requireScripts()
         let transcript = Transcript(runtime: Showcase.runtime, attachments: Showcase.attachments)
@@ -1024,7 +1024,7 @@ struct TranscriptPictures {
             ("streaming", ChatMessage(role: .assistant, text: "Rivers carry salts from rocks into the sea.\n\n```python\nsalt = 35  # grams per litre\n",
                                       reasoning: thought, model: "a/Big-GGUF:Q4", thinkingTime: 5.4, reasoningTokens: 320),
              { .init(asked: .now - 9, thinking: .now - 7) }, false),
-            // Lagoon: an agent's reply, a tool running, then writing, with the line under it.
+            // Baby Blue: an agent's reply, a tool running, then writing, with the line under it.
             ("agent-working", Self.agentReply("I’ll look at the folder first.", running: true),
              { Self.agentLive(AgentWork(stage: .idle, tokens: 1_840)) }, false),
             ("agent-writing", Self.agentReply("I’ll look at the folder first.\n\nThere are three Swift files. The parser", running: false),

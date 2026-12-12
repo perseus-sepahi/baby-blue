@@ -1,4 +1,4 @@
-# Added by the Lagoon fork of Inco AI's Splash (Apache-2.0).
+# Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0).
 """A fake OpenCode server for the app's tests: `opencode_server.py serve --hostname H --port P`,
 with OpenCode's password in OPENCODE_SERVER_PASSWORD. It records every request it takes in
 $XDG_STATE_HOME/requests.jsonl and plays a turn for each prompt as OpenCode's event stream would:

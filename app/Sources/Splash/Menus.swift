@@ -1,4 +1,4 @@
-// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): the app's name and its own folders come from Brand.
+// Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): the app's name and its own folders come from Brand.
 import SwiftUI
 
 /// The menu bar item's panel, in Splash's own style: what runs, with its totals while it serves,

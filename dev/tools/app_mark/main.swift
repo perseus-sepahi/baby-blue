@@ -1,14 +1,14 @@
-// Added by the Lagoon fork of Inco AI's Splash (Apache-2.0).
-// Writes app/AppIcon.icon/Assets/mark.svg from LagoonMark, the shape the app draws, so that the icon
+// Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0).
+// Writes app/AppIcon.icon/Assets/mark.svg from AppMark, the shape the app draws, so that the icon
 // and the app's mark stay one drawing:
-//   swiftc -O app/Sources/Splash/LagoonMark.swift dev/tools/lagoon_mark/main.swift -o /tmp/lagoon_mark
-//   /tmp/lagoon_mark > app/AppIcon.icon/Assets/mark.svg
+//   swiftc -O app/Sources/Splash/AppMark.swift dev/tools/app_mark/main.swift -o /tmp/app_mark
+//   /tmp/app_mark > app/AppIcon.icon/Assets/mark.svg
 import SwiftUI
 
 func number(_ value: CGFloat) -> String { String(format: "%.1f", value) }
 
 var data = ""
-LagoonMark.canvasPath().cgPath.applyWithBlock { element in
+AppMark.canvasPath().cgPath.applyWithBlock { element in
     let e = element.pointee
     let p = e.points
     switch e.type {

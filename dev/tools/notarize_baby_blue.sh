@@ -1,7 +1,7 @@
 #!/bin/bash
-# Added by the Lagoon fork of Inco AI's Splash (Apache-2.0).
+# Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0).
 #
-# Notarizes a Developer ID-signed Lagoon build (package_app.py dmg --sign IDENTITY), the app and
+# Notarizes a Developer ID-signed Baby Blue build (package_app.py dmg --sign IDENTITY), the app and
 # then its disk image, staples both tickets, and checks them as Gatekeeper would.
 #
 # Once, before the first run, store your notary credentials in the Keychain (you type the
@@ -9,10 +9,10 @@
 #   xcrun notarytool store-credentials lagoon-notary --apple-id YOUR_APPLE_ID --team-id ZY74XX7D42
 #
 # Then:
-#   dev/tools/notarize_lagoon.sh dist/signed/Lagoon.app dist/signed/Lagoon-0.8.0.dmg
+#   dev/tools/notarize_baby_blue.sh dist/signed/Baby Blue.app dist/signed/Baby Blue-0.8.0.dmg
 set -euo pipefail
 
-APP="${1:?the signed Lagoon.app}"
+APP="${1:?the signed Baby Blue.app}"
 IMAGE="${2:?the signed disk image}"
 PROFILE="${NOTARY_PROFILE:-lagoon-notary}"
 IDENTITY="${SIGN_IDENTITY:-Developer ID Application}"
@@ -20,8 +20,8 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 echo "Notarizing $(basename "$APP")…"
-ditto -c -k --keepParent "$APP" "$WORK/Lagoon.zip"
-xcrun notarytool submit "$WORK/Lagoon.zip" --keychain-profile "$PROFILE" --wait
+ditto -c -k --keepParent "$APP" "$WORK/Baby Blue.zip"
+xcrun notarytool submit "$WORK/Baby Blue.zip" --keychain-profile "$PROFILE" --wait
 xcrun stapler staple "$APP"
 
 # The disk image again, with the stapled app in it.

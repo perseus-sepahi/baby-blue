@@ -1,4 +1,4 @@
-// Modified by the Lagoon fork of Inco AI's Splash (Apache-2.0): the app's name and its own folders come from Brand.
+// Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): the app's name and its own folders come from Brand.
 import SwiftUI
 
 /// The main window: the Chat, as the switch at the toolbar's start picks, or the Server, which the
@@ -18,13 +18,13 @@ struct MainView: View {
             }
         }
             .frame(minWidth: 800, minHeight: 560)
-            // Text with no size of its own at the zoom (Lagoon).
+            // Text with no size of its own at the zoom (Baby Blue).
             .font(Zoom.body)
-            // Lagoon's first launch.
+            // Baby Blue's first launch.
             .sheet(isPresented: Binding(get: { state.showsWelcome }, set: { state.showsWelcome = $0 })) {
                 Welcome().environment(state)
             }
-            // The first time a voice is needed, Lagoon asks before it downloads one.
+            // The first time a voice is needed, Baby Blue asks before it downloads one.
             .sheet(item: Binding(get: { state.voice.offered }, set: { state.voice.offered = $0 })) { pack in
                 VoiceDownloadSheet(pack: pack).environment(state)
             }
@@ -184,7 +184,7 @@ struct Segments<Value: Hashable>: View {
 }
 
 /// The width of the Chat's sidebar, its divider's point not included.
-/// The sidebar's width, at the zoom (Lagoon).
+/// The sidebar's width, at the zoom (Baby Blue).
 var sidebarWidth: CGFloat { Zoom.width(280) }
 
 /// The Chat's sidebar beside its content, a column of the window's height, up through the toolbar,

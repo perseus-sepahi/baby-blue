@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# Added by the Lagoon fork of Inco AI's Splash (Apache-2.0); see NOTICE.
-"""Writes app/Sources/Splash/Voice/voice-models.json: every file Lagoon's voice packs download,
+# Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+"""Writes app/Sources/Splash/Voice/voice-models.json: every file Baby Blue's voice packs download,
 each from a pinned Hugging Face revision, with its size and SHA-256, and where it goes in the
 pack's folder. The app downloads exactly these files and checks every hash; FluidAudio then
 loads them offline.
