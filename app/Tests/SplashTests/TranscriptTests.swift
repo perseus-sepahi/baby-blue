@@ -982,9 +982,9 @@ struct TranscriptPictures {
             $$\nabla \cdot \mathbf{u} = 0$$
 
             Here $\rho$ is the density, $\mathbf{u}$ the velocity, $p$ the pressure and $\mu$ the viscosity. For $5 you get a book on it.
-            """#, model: "a/Big-GGUF:Q4", tokensPerSecond: 203)
+            """#, model: "OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF:Q4_K_M", tokensPerSecond: 203)
         let conversation = Conversation(messages: [ChatMessage(role: .user, text: "Explain the Navier-Stokes equations"), reply])
-        let page = TranscriptPage(conversation, askAgain: .init(enabled: true, help: "Ask Big Again"), name: { _ in "Big" })
+        let page = TranscriptPage(conversation, askAgain: .init(enabled: true, help: "Ask Big Again"), name: { _ in "Qwen4-35B-A3B-Uncensored" })
         await Snapshot.save("transcript-math", size: CGSize(width: 860, height: 640),
                             TranscriptView(transcript: transcript, page: page, reply: nil).background(.background)) { _ in
             try? await Task.sleep(for: .seconds(0.8))
