@@ -18,6 +18,8 @@ set -euo pipefail
 
 VERSION="${1:?the version, such as 0.8.5}"
 shift
+# Empty unless --prerelease; expanded with ${…+…}, as macOS's bash 3.2 takes an empty array
+# for an unbound variable under set -u.
 PRERELEASE=()
 NOTES=""
 while [ $# -gt 0 ]; do
@@ -66,7 +68,7 @@ echo "Publishing v$VERSION…"
 NOTES_ARGS=(--notes "Baby Blue $VERSION. SHA-256 of Baby-Blue.dmg: $(shasum -a 256 "$IMAGE" | cut -d' ' -f1)")
 [ -n "$NOTES" ] && NOTES_ARGS=(--notes-file "$NOTES")
 gh release create "v$VERSION" "$IMAGE" --repo "$REPOSITORY" --target baby-blue --title "Baby Blue $VERSION" \
-    "${PRERELEASE[@]}" "${NOTES_ARGS[@]}"
+    ${PRERELEASE[@]+"${PRERELEASE[@]}"} "${NOTES_ARGS[@]}"
 
 # The feed: the `updates` branch holds appcast.xml alone, replaced by each release.
 WORK="$(mktemp -d)"
