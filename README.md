@@ -8,7 +8,7 @@ your tools, with a model that runs on the Mac itself.**
 Baby Blue is a desktop app built on [Splash](https://github.com/incoai/splash) by Inco AI, the local
 inference engine for Apple silicon, with [OpenCode](https://github.com/anomalyco/opencode) as its
 agent. It is a fork of Splash's desktop app, free and open source under the Apache License 2.0.
-Baby Blue was called Lagoon until 0.9.0. Website: [perseus-sepahi.github.io/software/baby-blue](https://perseus-sepahi.github.io/software/baby-blue/).
+Website: [perseus-sepahi.github.io/software/baby-blue](https://perseus-sepahi.github.io/software/baby-blue/).
 
 ## What it does
 
