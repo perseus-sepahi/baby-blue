@@ -1,0 +1,28 @@
+<?xml version="1.0" standalone="yes"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>Baby Blue</title>
+        <item>
+            <title>0.10.1</title>
+            <pubDate>Wed, 16 Dec 2026 01:48:37 -0500</pubDate>
+            <link>https://github.com/perseus-sepahi/baby-blue</link>
+            <sparkle:version>1666</sparkle:version>
+            <sparkle:shortVersionString>0.10.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.4</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"><![CDATA[Baby Blue 0.10.1 fixes the layout of a narrow window.
+
+**Fixed:**
+
+- The message box no longer spills over the sidebar and past the window's edge when you make the window narrow or zoom in. Its controls shorten to fit, and the mode (Chat, Ask, Edits, Auto or Plan) always stays in words.
+- In a code chat, the Changes panel no longer squeezes the conversation. Where there is no room beside it, it folds into a bar at the top that opens with a click.
+- At the larger zooms, the smallest window size grows so that everything still fits.
+
+**Install:** download `Baby-Blue.dmg`, open it and drag Baby Blue into Applications. Signed and notarized by Apple. If you have Baby Blue already, it updates itself (Baby Blue › Check for Updates…).
+
+**Needs:** an Apple silicon Mac Splash supports (M3 or newer) with 48 GB of memory or more, macOS 26.4 or later, and about 40 GB free for the default model.
+]]></description>
+            <enclosure url="https://github.com/perseus-sepahi/baby-blue/releases/download/v0.10.1/Baby-Blue.dmg" length="324249550" type="application/octet-stream" sparkle:edSignature="7J2hALveRBQ3h/CSHL+LLJAd1dB4mg9zBdPeNhAp92E13Puz1gqBlg0H6IgiEKtPMXBNrfbS5CNkHJhiY3ebDw=="/>
+        </item>
+    </channel>
+</rss>
