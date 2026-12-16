@@ -63,6 +63,17 @@ enum ChatMode: String, Codable, CaseIterable, Sendable, Identifiable {
         }
     }
 
+    /// Its title where there is little room (`ControlRoom`).
+    var shortTitle: String {
+        switch self {
+        case .chat: "Chat"
+        case .ask: "Ask"
+        case .edits: "Edits"
+        case .auto: "Auto"
+        case .plan: "Plan"
+        }
+    }
+
     var help: String {
         switch self {
         case .chat: "Answers and reads pages; changes nothing"

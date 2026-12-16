@@ -385,15 +385,16 @@ struct Composer: View {
                         .accessibilityLabel(images ? "Attach Images, PDFs or Documents" : "Attach Documents")
                         .transition(Motion.comingAndGoing)
                 }
-                EngineSlot()
-                Spacer(minLength: 12)
-                FolderMenu()
-                ModeMenu()
-                if state.showsContext {
-                    ContextRing(usage: state.contextUsage)
-                        .transition(Motion.comingAndGoing)
+                // The controls that say what they are set to, as much of it as there is room for.
+                ViewThatFits(in: .horizontal) {
+                    ForEach(ControlRoom.allCases, id: \.self) { room in
+                        ComposerControls(room: room)
+                            // One takes the other's place at once, as the window is resized or the
+                            // server's stage changes what they say: cross-faded, their words would
+                            // draw over each other.
+                            .transition(.identity)
+                    }
                 }
-                EffortMenu()
                 // Baby Blue: dictation, and Talk.
                 DictationButton()
                 TalkButton()
@@ -455,6 +456,17 @@ struct Composer: View {
     /// it as SwiftUI computes it, which need not be on the main actor.
     private nonisolated static let inset: CGFloat = 12
 
+    /// The least width of the chat's column that holds the composer with its controls at their
+    /// shortest, at the zoom: the window is no narrower than leaves it (`leastWindowWidth`).
+    static var leastColumn: CGFloat { 2 * leastMargin + 2 * 16 + (210 + Zoom.scaled(68) + Zoom.width(44)).rounded(.up) }
+    /// The room at the composer's sides in a column that narrow, and in one with room to spare.
+    static let leastMargin: CGFloat = 16, margin: CGFloat = 32
+
+    /// The room at the composer's sides in a column `width` wide, in whole points.
+    static func margin(in width: CGFloat) -> CGFloat {
+        min(margin, max(leastMargin, leastMargin + ((width - leastColumn) / 4).rounded()))
+    }
+
     /// What the composer holds, which it takes at once.
     private struct Contents: Equatable {
         let text: String
@@ -482,6 +494,62 @@ struct Composer: View {
         guard streaming else { return false }
         state.chats.stop()
         return true
+    }
+}
+
+/// How much the composer's controls say, from all of it to the least: as the column narrows, the
+/// folder's name goes first, which the sidebar has too, then the model's, which the toolbar has;
+/// then the mode says its short name and the thinking its symbol alone, and last go the mode's
+/// symbol and the chevrons. The mode keeps a word always: what the model may do unasked is never
+/// left to a symbol. The help of each says it whole.
+enum ControlRoom: CaseIterable {
+    case full, noFolderName, noModelName, short, least
+
+    var namesFolder: Bool { self == .full }
+    var namesModel: Bool { self == .full || self == .noFolderName }
+    var isShort: Bool { self == .short || self == .least }
+    var hasChevrons: Bool { self != .least }
+    /// The room between two of them.
+    var spacing: CGFloat { self == .least ? 2 : 6 }
+}
+
+/// The composer's controls that say what they are set to: the model, the folder, the mode, how much
+/// of the context is taken and the thinking, as much of each as `room` has.
+struct ComposerControls: View {
+    @Environment(AppState.self) private var state
+    let room: ControlRoom
+
+    var body: some View {
+        HStack(spacing: room.spacing) {
+            // Its words shorten before those of the others do, down to this: the model's name, or
+            // what the server is at, which it says wherever there is room.
+            ShortensTo(width: room == .least ? 34 : Zoom.scaled(room.namesModel ? 110 : 60)) { EngineSlot(room: room) }
+            Spacer(minLength: room == .least ? 4 : 12)
+            FolderMenu(room: room)
+            ModeMenu(room: room)
+            if state.showsContext {
+                ContextRing(usage: state.contextUsage)
+                    .transition(Motion.comingAndGoing)
+            }
+            EffortMenu(room: room)
+        }
+    }
+}
+
+/// Its content, which shortens to the room there is, and asks for no more than `width` of it where
+/// it is asked what it needs (`ViewThatFits`).
+private struct ShortensTo: Layout {
+    let width: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        let size = content.sizeThatFits(proposal)
+        guard proposal.width == nil, size.width > width else { return size }
+        return content.sizeThatFits(ProposedViewSize(width: width, height: proposal.height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 
@@ -555,6 +623,7 @@ private struct InkCircle: ButtonStyle {
 /// Server itself.
 private struct EngineSlot: View {
     @Environment(AppState.self) private var state
+    let room: ControlRoom
 
     var body: some View {
         let server = state.server
@@ -569,8 +638,10 @@ private struct EngineSlot: View {
             Button { state.section = .server } label: {
                 HStack(spacing: 6) {
                     mark
-                    Text(words).foregroundStyle(.secondary).contentTransition(.identity)
-                    Text("Open Server").foregroundStyle(.tint)
+                    if room.namesModel {
+                        Text(words).foregroundStyle(.secondary).contentTransition(.identity)
+                    }
+                    Text(room.namesModel ? "Open Server" : "Server").foregroundStyle(.tint)
                 }
                 .font(Zoom.callout)
                 .lineLimit(1)
@@ -589,8 +660,10 @@ private struct EngineSlot: View {
                     mark
                     // In place, as a control's title changes: cross-faded as the server's stage
                     // changed, the words of a switch drew over those of the model before.
-                    Text(words).foregroundStyle(.secondary).contentTransition(.identity)
-                    MenuChevron()
+                    if room.namesModel || words != name {
+                        Text(words).foregroundStyle(.secondary).contentTransition(.identity)
+                    }
+                    if room.hasChevrons { MenuChevron() }
                 }
                 .font(Zoom.callout)
                 .lineLimit(1)
@@ -618,6 +691,7 @@ private struct EngineSlot: View {
 /// levels, or thinking on or off), its default marked. A model that decides itself shows nothing.
 private struct EffortMenu: View {
     @Environment(AppState.self) private var state
+    let room: ControlRoom
 
     var body: some View {
         if state.server.phase == .ready, let reasoning = state.server.reasoning, let thinks = reasoning.thinks {
@@ -635,8 +709,12 @@ private struct EffortMenu: View {
                 state.effort = choice == initial ? "" : choice == "on" ? "medium" : choice
             } label: {
                 HStack(spacing: 4) {
-                    Text(Self.title(chosen))
-                    MenuChevron()
+                    if room.isShort {
+                        Image(systemName: chosen == "none" ? "lightbulb.slash" : "lightbulb")
+                    } else {
+                        Text(Self.title(chosen))
+                    }
+                    if room.hasChevrons { MenuChevron() }
                 }
                 .font(Zoom.callout)
                 .foregroundStyle(.secondary)
@@ -646,7 +724,7 @@ private struct EffortMenu: View {
             }
             .fixedSize()
             .transition(Motion.comingAndGoing)
-            .help("How much the model thinks before it answers")
+            .help(room.isShort ? "How much the model thinks before it answers: \(Self.title(chosen))" : "How much the model thinks before it answers")
             .accessibilityLabel("Thinking")
             .accessibilityValue(Self.title(chosen))
         }

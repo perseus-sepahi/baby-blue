@@ -4,7 +4,8 @@
 # so that a test can draw what one changes before the next changes the window again: while `hold`
 # is there, it holds a message before it takes or refuses it; while `refuse` is there, it refuses
 # the message, as one longer than the model's context; and while `wait` is there, the reply to a
-# message it has taken waits to start.
+# message it has taken waits to start. While `context` is there, the model says how much context
+# it has, for the composer's ring.
 import json
 import os
 import runpy
@@ -41,6 +42,7 @@ class Handler(BaseHTTPRequestHandler):
                                 "efforts": ["low", "medium", "high"],
                                 "default": "medium",
                             },
+                            **({"context_length": 32768} if (root / "context").exists() else {}),
                         }
                     ]
                 }

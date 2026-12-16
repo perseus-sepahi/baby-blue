@@ -7,6 +7,8 @@ import SwiftUI
 /// switch to, Choose Folder… to browse for another, and No Folder for General's quick chats.
 struct FolderMenu: View {
     @Environment(AppState.self) private var state
+    /// How much it says (`ControlRoom`).
+    var room = ControlRoom.full
 
     private static let choose = "choose"
     private static let none = "none"
@@ -31,9 +33,11 @@ struct FolderMenu: View {
                 HStack(spacing: 4) {
                     Image(systemName: current.folder == nil ? "folder.badge.plus" : "folder")
                         .font(Zoom.caption)
-                    Text(current.folder.map { URL(filePath: $0).lastPathComponent } ?? (current.isGeneral ? "Folder" : current.name))
-                        .frame(maxWidth: 140, alignment: .leading)
-                    MenuChevron()
+                    if room.namesFolder {
+                        Text(current.folder.map { URL(filePath: $0).lastPathComponent } ?? (current.isGeneral ? "Folder" : current.name))
+                            .frame(maxWidth: 140, alignment: .leading)
+                    }
+                    if room.hasChevrons { MenuChevron() }
                 }
                 .font(Zoom.callout)
                 .foregroundStyle(current.folder == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))

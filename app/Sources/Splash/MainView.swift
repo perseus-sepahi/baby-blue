@@ -17,7 +17,7 @@ struct MainView: View {
                 content.animation(Motion.settle, value: state.server.stage)
             }
         }
-            .frame(minWidth: 800, minHeight: 560)
+            .frame(minWidth: leastWindowWidth, minHeight: 560)
             // Text with no size of its own at the zoom (Baby Blue).
             .font(Zoom.body)
             // Baby Blue's first launch.

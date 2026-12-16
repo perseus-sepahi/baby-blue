@@ -27,6 +27,9 @@ Website: [perseus-sepahi.github.io/software/baby-blue](https://perseus-sepahi.gi
 - **A working line** under every reply: what the model or agent is doing now, its tokens and its
   speed, so a long turn never looks stalled.
 
+New in 0.10.1: the window can be made narrow at any zoom. The message box's controls shorten to fit,
+and a code chat's changes fold into a bar over it where there is no room beside it.
+
 New in 0.10.0, **Auto mode**: the model edits files and runs the commands it needs in your folder
 without stopping at each one. Baby Blue checks every action first and still asks before anything
 that deletes files, reaches outside the folder, goes online, touches secrets (`.env`) or git's

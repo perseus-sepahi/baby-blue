@@ -7,6 +7,8 @@ import SwiftUI
 /// or only plans.
 struct ModeMenu: View {
     @Environment(AppState.self) private var state
+    /// How much it says (`ControlRoom`).
+    var room = ControlRoom.full
 
     var body: some View {
         if state.agent.available {
@@ -17,10 +19,12 @@ struct ModeMenu: View {
                 if let mode = ChatMode(rawValue: id) { state.chats.setMode(mode) }
             } label: {
                 HStack(spacing: 4) {
-                    Image(systemName: chosen.isCode ? "chevron.left.forwardslash.chevron.right" : "bubble.left")
-                        .font(Zoom.caption)
-                    Text(chosen.title)
-                    MenuChevron()
+                    if room != .least {
+                        Image(systemName: chosen.isCode ? "chevron.left.forwardslash.chevron.right" : "bubble.left")
+                            .font(Zoom.caption)
+                    }
+                    Text(room.isShort ? chosen.shortTitle : chosen.title)
+                    if room.hasChevrons { MenuChevron() }
                 }
                 .font(Zoom.callout)
                 .foregroundStyle(chosen.isCode ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
@@ -29,7 +33,7 @@ struct ModeMenu: View {
                 .padding(.vertical, 4)
             }
             .fixedSize()
-            .help(chosen.help)
+            .help(room.isShort ? "\(chosen.title): \(chosen.help)" : chosen.help)
             .accessibilityLabel("Mode: \(chosen.title)")
         }
     }
@@ -41,6 +45,8 @@ struct ModeMenu: View {
 struct ChangesPanel: View {
     @Environment(AppState.self) private var state
     let conversation: Conversation
+    /// Whether it says what it is; not under the bar that opens it, which does (`ChangesBar`).
+    var titled = true
     @State private var changes: [AgentClient.FileChange] = []
     /// Whether the changes could be had: not while no model runs.
     @State private var known = true
@@ -54,13 +60,12 @@ struct ChangesPanel: View {
         let git = Self.isGitRepository(folder)
         let streaming = state.chats.streaming == conversation.id
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Changes").font(Zoom.headline)
-                Spacer()
-                Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.borderless)
-                    .help("Refresh")
-                    .accessibilityLabel("Refresh Changes")
+            if titled {
+                HStack {
+                    Text("Changes").font(Zoom.headline)
+                    Spacer()
+                    refresh
+                }
             }
             HStack(spacing: 6) {
                 Image(systemName: "folder").foregroundStyle(.secondary)
@@ -70,6 +75,7 @@ struct ChangesPanel: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 0)
+                if !titled { refresh }
             }
             HStack(spacing: 8) {
                 Button("Terminal") { state.openTerminal(in: folder) }
@@ -141,6 +147,13 @@ struct ChangesPanel: View {
         }
     }
 
+    private var refresh: some View {
+        Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
+            .buttonStyle(.borderless)
+            .help("Refresh")
+            .accessibilityLabel("Refresh Changes")
+    }
+
     private func load() async {
         problem = nil
         let found = await state.agent.changes(of: conversation.id, with: state.chatTarget)
@@ -167,6 +180,43 @@ struct ChangesPanel: View {
             if let path = (input?["path"] ?? input?["filePath"]) as? String, seen.insert(path).inserted { files.append(path) }
         }
         return files
+    }
+}
+
+/// Over a code conversation in a window with no room for its changes beside it: a bar that opens
+/// them under it, over the conversation, and folds them again. The line under it is the
+/// transcript's own (`toolbarLine`).
+struct ChangesBar: View {
+    let conversation: Conversation
+    @Binding var open: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Button { withAnimation(Motion.settle) { open.toggle() } } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.right")
+                        .font(Zoom.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(open ? 90 : 0))
+                    Text("Changes").font(Zoom.callout.weight(.medium))
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .help(open ? "Hide the files this chat changed" : "Show the files this chat changed")
+            .accessibilityValue(open ? "Expanded" : "Collapsed")
+            if open {
+                ChangesPanel(conversation: conversation, titled: false)
+                    .frame(maxHeight: Zoom.scaled(280))
+                    .clipped()
+            }
+        }
+        // Not up under the toolbar, which stays as it is over the other chats.
+        .background(.background.secondary, ignoresSafeAreaEdges: [])
+        .toolbarLine()
     }
 }
 

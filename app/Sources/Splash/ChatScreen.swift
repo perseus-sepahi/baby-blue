@@ -162,8 +162,9 @@ struct TitlePlace: Equatable {
 /// space of at least 8 with a gap of 8 on either side.
 private let toolbarEnd: CGFloat = 8 + 267 + 8 + 36 + 8 + 8 + 8
 
-/// The window's least width (`MainView`).
-private let leastWindowWidth: CGFloat = 800
+/// The window's least width (`MainView`): at a zoom that draws the sidebar and the composer wider
+/// than 800 points hold, what they take side by side (Baby Blue).
+@MainActor var leastWindowWidth: CGFloat { max(800, sidebarWidth + 1 + Composer.leastColumn) }
 
 /// Lays its content out from its leading edge, in whole points. The toolbar centers each item in a slot it rounds up
 /// to whole points, so that an item a fraction of a point wide sits half a point in from where one a point wider
@@ -509,11 +510,22 @@ private struct ChatRow<Actions: View>: View {
 /// The open conversation, its transcript a web page (`Transcript`), over the composer.
 private struct ConversationView: View {
     @Environment(AppState.self) private var state
+    /// How wide it is, and whether the bar over a narrow one shows the changes (Baby Blue).
+    @State private var width: CGFloat = .infinity
+    @State private var showsChanges = false
 
     var body: some View {
         let shown = state.chats.current.flatMap { $0.messages.isEmpty ? nil : $0 }
-        // A code conversation has its changes beside it (Baby Blue).
+        // A code conversation has its changes beside it, or, where that would leave the composer
+        // too little room, under a bar over it (Baby Blue).
+        let code = shown.flatMap { $0.mode?.isCode == true ? $0 : nil }
+        let panel = Zoom.width(320)
+        let beside = width >= Composer.leastColumn + 1 + panel
         HStack(spacing: 0) {
+        VStack(spacing: 0) {
+        if let code, !beside {
+            ChangesBar(conversation: code, open: $showsChanges)
+        }
         ChatColumn(newChat: shown == nil) {
             // What the composer leaves goes at once, and what it makes room for fades in once it
             // has moved (`Motion.comingAndGoing`): the transcript faded out under the composer
@@ -544,14 +556,16 @@ private struct ConversationView: View {
         }
         // The composer moves, whole, between a new chat's middle and a conversation's foot.
         .animation(Motion.settle, value: shown == nil)
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.background)
-            if let conversation = shown, conversation.mode?.isCode == true {
+            if let code, beside {
                 Divider()
-                ChangesPanel(conversation: conversation)
-                    .frame(width: Zoom.width(320))
+                ChangesPanel(conversation: code)
+                    .frame(width: panel)
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 
     /// The composer, standing on its foot, the line under it, which the column places: from there
@@ -559,7 +573,6 @@ private struct ConversationView: View {
     private var footer: some View {
         Composer(draft: state.draft)
             .frame(maxWidth: column)
-            .padding(.horizontal, 32)
             .padding(.bottom, 24)
             .fixedSize(horizontal: false, vertical: true)
             // As wide as the column, the composer in its middle, so that its foot starts on a
@@ -607,7 +620,9 @@ private struct ChatColumn: Layout {
         guard let composer = subviews.last else { return }
         let pages = subviews.dropLast()
         let width = ProposedViewSize(width: bounds.width, height: nil)
-        let reach = composer.dimensions(in: width)
+        // The composer with room at its sides, less of it in a narrow column (Baby Blue).
+        let inner = ProposedViewSize(width: bounds.width - 2 * Composer.margin(in: bounds.width), height: nil)
+        let reach = composer.dimensions(in: inner)
         // How far the composer reaches over its foot, and how far it would with nothing over its text.
         let height = -reach[.composerTop], plain = -reach[.composerPlain]
         var foot = bounds.maxY
@@ -616,7 +631,7 @@ private struct ChatColumn: Layout {
             let room = max(0, bounds.height - mark - plain)
             foot = min(bounds.maxY, max(bounds.minY + mark + height, bounds.minY + room / 3 + mark + plain))
         }
-        composer.place(at: CGPoint(x: bounds.midX, y: foot), anchor: .top, proposal: width)
+        composer.place(at: CGPoint(x: bounds.midX, y: foot), anchor: .top, proposal: inner)
         for page in pages {
             if newChat {
                 page.place(at: CGPoint(x: bounds.midX, y: foot - height), anchor: .bottom, proposal: width)
