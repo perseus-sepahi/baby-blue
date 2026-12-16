@@ -3,7 +3,8 @@
 import AppKit
 import SwiftUI
 
-/// The open chat's mode, in the composer: Chat, or Code that asks, accepts edits or only plans.
+/// The open chat's mode, in the composer: Chat, or Code that asks, accepts edits, works on its own
+/// or only plans.
 struct ModeMenu: View {
     @Environment(AppState.self) private var state
 
@@ -41,6 +42,8 @@ struct ChangesPanel: View {
     @Environment(AppState.self) private var state
     let conversation: Conversation
     @State private var changes: [AgentClient.FileChange] = []
+    /// Whether the changes could be had: not while no model runs.
+    @State private var known = true
     @State private var open: Set<String> = []
     @State private var undoing = false
     @State private var tracking = false
@@ -79,7 +82,7 @@ struct ChangesPanel: View {
                 VStack(alignment: .leading, spacing: 6) {
                     if git {
                         if changes.isEmpty {
-                            Text(streaming ? "Working…" : "No changes yet.")
+                            Text(streaming ? "Working…" : known ? "No changes yet." : "Changes show once a model runs.")
                                 .font(Zoom.callout)
                                 .foregroundStyle(.secondary)
                         }
@@ -115,7 +118,7 @@ struct ChangesPanel: View {
         .padding(14)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(.background.secondary)
-        .task(id: "\(conversation.id)-\(conversation.messages.count)-\(streaming)") { await load() }
+        .task(id: "\(conversation.id)-\(conversation.messages.count)-\(streaming)-\(state.chatTarget != nil)") { await load() }
         .confirmationDialog("Undo the last turn?", isPresented: $undoing) {
             Button("Undo Last Turn", role: .destructive) {
                 Task {
@@ -140,7 +143,10 @@ struct ChangesPanel: View {
 
     private func load() async {
         problem = nil
-        changes = await state.agent.changes(of: conversation.id) ?? []
+        let found = await state.agent.changes(of: conversation.id, with: state.chatTarget)
+        guard !Task.isCancelled else { return }
+        changes = found ?? []
+        known = found != nil || state.agent.session(of: conversation.id) == nil
     }
 
     /// Whether `folder` is in a git repository: it or a folder over it holds .git.
@@ -241,7 +247,7 @@ extension AppState {
     /// Undoes `conversation`'s last turn: its changes to files and its exchange (Baby Blue).
     func undoLastTurn(of conversation: Conversation) async throws {
         guard let turn = conversation.messages.last?.turn else { return }
-        try await agent.undo(conversation.id, from: turn)
+        try await agent.undo(conversation.id, from: turn, with: chatTarget)
         chats.dropLastExchange(of: conversation.id)
     }
 

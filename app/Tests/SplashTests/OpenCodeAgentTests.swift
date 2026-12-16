@@ -426,6 +426,15 @@ struct LiveAgentTests {
         let id = try #require(asked.turn)
         try await service.undo(conversation, from: id)
         #expect(try String(contentsOf: repo.appending(path: "app.py"), encoding: .utf8).contains("'hi'"))
+        // Auto: it writes and runs without a question, and asks before it deletes.
+        let worked = try await turn("Create hello.py that prints 'hi there', then run it with python3 hello.py. Reply with what it printed.", mode: .auto)
+        print("LIVE auto:", worked.text.prefix(160), worked.asked)
+        #expect(worked.asked.isEmpty && worked.text.contains("hi there"))
+        #expect(FileManager.default.fileExists(atPath: repo.appending(path: "hello.py").path))
+        let deleted = try await turn("Now delete hello.py with the shell command: rm hello.py", mode: .auto)
+        print("LIVE auto delete:", deleted.text.prefix(160), deleted.asked)
+        #expect(deleted.asked.contains("shell"))
+        #expect(!FileManager.default.fileExists(atPath: repo.appending(path: "hello.py").path))
     }
 
     @Test(.enabled(if: environment["BABY_BLUE_LIVE_OPENCODE"] != nil && environment["BABY_BLUE_LIVE_MODEL"] != nil))

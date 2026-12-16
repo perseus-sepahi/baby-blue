@@ -34,9 +34,10 @@ enum WebSearchProvider: String, CaseIterable, Codable, Sendable, Identifiable {
 }
 
 /// How a conversation's agent works: a chat, or code in its project's folder, asking before each
-/// change, changing files without asking, or only planning.
+/// change, changing files without asking, asking only about what `AutoReview` doesn't find safe, or
+/// only planning.
 enum ChatMode: String, Codable, CaseIterable, Sendable, Identifiable {
-    case chat, ask, edits, plan
+    case chat, ask, edits, auto, plan
 
     var id: String { rawValue }
     var isCode: Bool { self != .chat }
@@ -47,6 +48,7 @@ enum ChatMode: String, Codable, CaseIterable, Sendable, Identifiable {
         case .chat: AgentConfiguration.chatAgent
         case .ask: "code-ask"
         case .edits: "code-edits"
+        case .auto: "code-auto"
         case .plan: "code-plan"
         }
     }
@@ -56,6 +58,7 @@ enum ChatMode: String, Codable, CaseIterable, Sendable, Identifiable {
         case .chat: "Chat"
         case .ask: "Code · Ask"
         case .edits: "Code · Accept Edits"
+        case .auto: "Code · Auto"
         case .plan: "Code · Plan"
         }
     }
@@ -65,26 +68,30 @@ enum ChatMode: String, Codable, CaseIterable, Sendable, Identifiable {
         case .chat: "Answers and reads pages; changes nothing"
         case .ask: "Works in the project's folder; asks before each change or command"
         case .edits: "Changes files without asking; asks before commands"
+        case .auto: "Works in the project's folder without asking; asks before it deletes, leaves the folder, goes online or runs what it doesn't know"
         case .plan: "Reads and plans; changes nothing and runs nothing"
         }
     }
 
     /// What its tools may do. Reading and searching are allowed; the web asks; a subagent, which
     /// would work under rules of its own, is refused (M6: one made an edit in Plan). Any other tool
-    /// asks in Ask and Accept Edits, so that one not named here never acts unasked, and is refused in
-    /// Plan and Chat. The last rule that matches wins.
+    /// asks in Ask, Accept Edits and Auto, so that one not named here never acts unasked, and is
+    /// refused in Plan and Chat. In Auto everything Ask asks is asked too, of the app, which answers
+    /// what it can (`AutoReview`). OpenCode's question tool is refused: its questions come as forms,
+    /// which the app doesn't show, and a turn would wait on one for good; the model asks in its
+    /// reply instead. The last rule that matches wins.
     var rules: [AgentClient.Rule] {
         let rule = { (action: String, effect: String) in AgentClient.Rule(action: action, resource: "*", effect: effect) }
-        let reading = ["read", "glob", "grep", "list", "question", "todowrite", "todoread"].map { rule($0, "allow") }
+        let reading = ["read", "glob", "grep", "list", "todowrite", "todoread"].map { rule($0, "allow") }
         let guarded: [AgentClient.Rule] = [
             .init(action: "read", resource: "*.env", effect: "ask"),
             .init(action: "read", resource: "*.env.*", effect: "ask"),
             rule("webfetch", "ask"), rule("websearch", "ask"),
-            rule("subagent", "deny"), rule("agent", "deny"), rule("browser", "deny"),
+            rule("subagent", "deny"), rule("agent", "deny"), rule("browser", "deny"), rule("question", "deny"),
         ]
         switch self {
         case .chat: return AgentConfiguration.chatRules
-        case .ask: return [rule("*", "ask")] + reading + guarded
+        case .ask, .auto: return [rule("*", "ask")] + reading + guarded
         case .edits: return [rule("*", "ask")] + reading + [rule("edit", "allow"), rule("write", "allow")] + guarded
         case .plan: return [rule("*", "deny")] + reading + guarded
         }
@@ -118,6 +125,10 @@ struct AgentConfiguration: Equatable, Sendable {
     static let modelKey = "local"
     /// The agent chats run as.
     static let chatAgent = "chat"
+
+    /// The reasoning efforts Splash takes, each a variant of the model in OpenCode's config, which a
+    /// session names to ask for it (`AgentClient.setModel`); none named, the model's default.
+    static let efforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
 
     /// What a chat's tools may do: read and search what is in its folder, and read pages and search
     /// the web after asking; nothing else. Answered Always, a question is not asked again for its
@@ -161,6 +172,7 @@ struct AgentConfiguration: Equatable, Sendable {
             "name": self.model,
             "capabilities": ["tools": true, "input": acceptsImages ? ["text", "image"] : ["text"], "output": ["text"]],
             "limit": limit,
+            "variants": Self.efforts.map { ["id": $0, "body": ["reasoning_effort": $0]] as [String: Any] },
         ]
         let rules = Self.chatRules.map { ["action": $0.action, "resource": $0.resource, "effect": $0.effect] }
         var config: [String: Any] = [

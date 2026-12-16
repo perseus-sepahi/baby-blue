@@ -2,8 +2,9 @@
 """A fake OpenCode server for the app's tests: `opencode_server.py serve --hostname H --port P`,
 with OpenCode's password in OPENCODE_SERVER_PASSWORD. It records every request it takes in
 $XDG_STATE_HOME/requests.jsonl and plays a turn for each prompt as OpenCode's event stream would:
-a prompt that says "ask" reads a page after asking, one that says "fail" fails, any other answers
-at once. Python 3.9's standard library alone."""
+a prompt that says "ask" reads a page after asking, one that says "fail" fails, one that says
+"form" waits on a form, one with "ACTIONS:" and a JSON list of [action, resource] asks for them all
+at once, as tools run together do, any other answers at once. Python 3.9's standard library alone."""
 import base64
 import json
 import os
@@ -45,6 +46,7 @@ def turn(session, text):
         request = "per_1"
         event = threading.Event()
         REPLIES[request] = event
+        REPLIES[request + ":told"] = True
         publish("permission.asked", {"id": request, "sessionID": session, "action": "webfetch",
                                      "resources": ["https://example.com"], "save": ["*"],
                                      "source": {"type": "tool", "messageID": message, "id": call}})
@@ -55,6 +57,26 @@ def turn(session, text):
             publish("session.tool.failed", dict(base, id=call, error={"message": "The user rejected it."}))
         else:
             publish("session.tool.success", dict(base, id=call, content=[{"type": "text", "text": "Example Domain"}]))
+    if "form" in text:
+        event = REPLIES["frm_1"] = threading.Event()
+        publish("form.created", {"form": {"id": "frm_1", "sessionID": session, "title": "Questions", "fields": []}})
+        if not event.wait(30):
+            return
+        publish("form.cancelled", {"id": "frm_1", "sessionID": session})
+    if "ACTIONS:" in text:
+        waiting = []
+        for index, (action, resource) in enumerate(json.loads(text.split("ACTIONS:")[1])):
+            request = "per_%d" % index
+            REPLIES[request] = threading.Event()
+            waiting.append(request)
+            call = "call_a%d" % index
+            publish("session.tool.input.started", dict(base, id=call, name=action))
+            publish("session.tool.called", dict(base, id=call, input={"command": resource} if action == "shell" else {"path": resource}))
+            publish("permission.asked", {"id": request, "sessionID": session, "action": action, "resources": [resource],
+                                         "source": {"type": "tool", "messageID": message, "id": call}})
+        for request in waiting:
+            if not REPLIES[request].wait(30):
+                return
     publish("session.step.ended", dict(base, finish="stop", tokens={"input": 10, "output": 5, "reasoning": 7}))
     publish("session.text.delta", dict(base, ordinal=0, delta="Here is "))
     publish("session.text.delta", dict(base, ordinal=0, delta="the answer."))
@@ -109,7 +131,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.endswith("/prompt"):
             threading.Thread(target=turn, args=(parts[3], body.get("text", "")), daemon=True).start()
             return self.reply(200, {"data": {"id": "msg_user"}})
-        if self.path.endswith("/agent") or "/revert/" in self.path or self.path.startswith("/api/vcs/init"):
+        if self.path.endswith("/agent") or self.path.endswith("/model") or "/revert/" in self.path or self.path.startswith("/api/vcs/init"):
             return self.reply(200, {"data": {}})
         if self.path.endswith("/interrupt"):
             publish("session.execution.interrupted", {"sessionID": parts[3]})
@@ -120,8 +142,20 @@ class Handler(BaseHTTPRequestHandler):
             event = REPLIES.get(request)
             if event:
                 event.set()
+                # The turns that ask one thing say themselves that it is answered.
+                if request + ":told" not in REPLIES:
+                    publish("permission.replied", {"sessionID": parts[3], "requestID": request, "reply": body.get("decision")})
             return self.reply(200, {})
         self.reply(404, {"message": "not found"})
+
+    def do_DELETE(self):
+        if not self.authorized():
+            return
+        record({"method": "DELETE", "path": self.path, "body": {}})
+        event = REPLIES.get(self.path.split("/")[-1])
+        if event:
+            event.set()
+        self.reply(200, {})
 
     def do_PATCH(self):
         if not self.authorized():

@@ -356,7 +356,7 @@ struct TranscriptTests {
                 """, contentWorld: .page) as? String ?? ""
         }
         // What it does, the tokens written, and the seconds the page counts.
-        let shown = try await settled(working) { $0.hasPrefix("Running a command") && $0.hasSuffix("s") }
+        let shown = try await settled(working) { $0.hasPrefix("Running a command") && $0.contains(/[0-9]s$/) }
         // The seconds since it was asked, 3 at least; more where the page is slow to show.
         let seconds = shown.firstMatch(of: /· (\d+)s$/).flatMap { Int($0.output.1) } ?? 0
         #expect(shown.hasPrefix("Running a command· 1.2K tokens · ") && seconds >= 3)

@@ -482,6 +482,11 @@ final class ChatStore {
         self.reply = reply
         voice?.replyStarted(answer.id)
         let place = agent == nil ? nil : self.place(conversation)
+        let (id, sent) = (conversation.id, conversation.mode)
+        let auto: @MainActor () -> Bool = { [weak self] in
+            let now = self?.conversations.first { $0.id == id }
+            return (now == nil ? sent : now?.mode) == .auto
+        }
         replying = Task { [weak self] in
             var drawn = ContinuousClock.now
             var thinking: Date?
@@ -489,7 +494,7 @@ final class ChatStore {
             do {
                 let deltas = if let agent {
                     try await agent.reply(to: conversation.id, history: history, with: server, files: files,
-                                          again: previous != nil, place: place, mode: conversation.mode ?? .chat)
+                                          again: previous != nil, place: place, mode: conversation.mode ?? .chat, auto: auto)
                 } else {
                     try await ChatClient.reply(to: history, with: server, files: files)
                 }

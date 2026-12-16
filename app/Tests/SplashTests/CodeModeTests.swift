@@ -13,7 +13,7 @@ struct CodeModeTests {
                                                context: nil, acceptsImages: false)
         let config = try #require(try JSONSerialization.jsonObject(with: configuration.json) as? [String: Any])
         let agents = try #require(config["agents"] as? [String: Any])
-        #expect(Set(agents.keys) == ["chat", "code-ask", "code-edits", "code-plan"])
+        #expect(Set(agents.keys) == ["chat", "code-ask", "code-edits", "code-auto", "code-plan"])
         func effect(_ mode: ChatMode, _ action: String) -> String? {
             mode.rules.last { ($0.action == action || $0.action == "*") && $0.resource == "*" }?.effect
         }
@@ -24,6 +24,10 @@ struct CodeModeTests {
         // The web asks in every mode, and a subagent, under rules of its own, works in none.
         #expect(ChatMode.allCases.allSatisfy { effect($0, "websearch") == "ask" })
         #expect(ChatMode.allCases.allSatisfy { effect($0, "subagent") == "deny" })
+        // In Auto everything that changes something is asked, of the app, which answers what it can.
+        #expect(["edit", "shell", "external_directory", "codemode"].allSatisfy { effect(.auto, $0) == "ask" })
+        // OpenCode's questions are forms, which the app doesn't show: the model asks in its reply.
+        #expect(ChatMode.allCases.allSatisfy { effect($0, "question") == "deny" })
         // A tool not named here asks where code acts, and is refused where it doesn't.
         #expect(effect(.ask, "codemode") == "ask" && effect(.edits, "codemode") == "ask")
         #expect(effect(.plan, "codemode") == "deny" && effect(.chat, "codemode") == "deny")
@@ -57,6 +61,97 @@ struct CodeModeTests {
         #expect(after.contains { $0["path"] as? String == "/api/session/ses_fake1/revert/stage"
             && ($0["body"] as? [String: Any])?["files"] as? Bool == true })
         #expect(after.contains { $0["path"] as? String == "/api/session/ses_fake1/revert/commit" })
+    }
+
+    /// What a turn in `mode` asked the user, in order, each question allowed once, and the replies
+    /// the server took.
+    private static func turn(_ actions: [[String]], mode: ChatMode, auto: @escaping @MainActor () -> Bool = { true })
+        async throws -> (asked: [PermissionRequest], replies: [String]) {
+        let (service, folder) = try OpenCodeAgentTests.service()
+        defer { service.stop(); try? FileManager.default.removeItem(at: folder) }
+        let place = AgentPlace(directory: folder.appending(path: "project", directoryHint: .isDirectory), instructions: "")
+        let text = "ACTIONS:" + String(decoding: try JSONEncoder().encode(actions), as: UTF8.self)
+        let deltas = try await service.reply(to: UUID(), history: [ChatMessage(role: .user, text: text)], with: OpenCodeAgentTests.target,
+                                             files: folder, again: false, place: place, mode: mode, auto: auto)
+        var asked: [PermissionRequest] = []
+        for try await delta in deltas {
+            if case .permission(let request?)? = delta.update {
+                asked.append(request)
+                service.answer(request, .once)
+            }
+        }
+        let replies = OpenCodeAgentTests.requests(in: folder).compactMap { $0["path"] as? String }.filter { $0.hasSuffix("/reply") }
+        return (asked, replies.map { $0.components(separatedBy: "/")[5] })
+    }
+
+    // Tools run at once ask together; only the last question showed, and the turn waited for good.
+    @Test(.timeLimit(.minutes(1))) func questionsAskedTogetherAreEachAsked() async throws {
+        let (asked, replies) = try await Self.turn([["edit", "a.txt"], ["edit", "b.txt"], ["shell", "ls"]], mode: .ask)
+        #expect(asked.map(\.resources) == [["a.txt"], ["b.txt"], ["ls"]])
+        #expect(asked.allSatisfy { $0.why == nil })
+        #expect(replies == ["per_0", "per_1", "per_2"])
+    }
+
+    @Test(.timeLimit(.minutes(1))) func autoAsksOnlyAboutWhatItDoesNotFindSafe() async throws {
+        let actions = [["edit", "a.txt"], ["shell", "rm -rf build"], ["shell", "swift test"], ["webfetch", "https://example.com"],
+                       ["external_directory", "/tmp/*"]]
+        let (asked, replies) = try await Self.turn(actions, mode: .auto)
+        #expect(asked.map(\.resources) == [["rm -rf build"], ["https://example.com"], ["/tmp/*"]])
+        #expect(asked.first?.why == AutoReview.Reason.deletes)
+        #expect(TranscriptMessage.Permission(try #require(asked.first)).title == "Run a command? It deletes files.")
+        #expect(Set(replies) == ["per_0", "per_1", "per_2", "per_3", "per_4"])
+        // Out of Auto as the turn runs, everything asks.
+        let left = try await Self.turn(actions, mode: .auto, auto: { false })
+        #expect(left.asked.count == 5)
+    }
+
+    // A form nothing here shows is taken back, and the turn goes on.
+    @Test(.timeLimit(.minutes(1))) func aFormDoesNotHoldTheTurn() async throws {
+        let (service, folder) = try OpenCodeAgentTests.service()
+        defer { service.stop(); try? FileManager.default.removeItem(at: folder) }
+        let deltas = try await service.reply(to: UUID(), history: [ChatMessage(role: .user, text: "a form")],
+                                             with: OpenCodeAgentTests.target, files: folder, again: false)
+        var text = ""
+        for try await delta in deltas { text += delta.text }
+        #expect(text == "Here is the answer.")
+        #expect(OpenCodeAgentTests.requests(in: folder).contains { $0["method"] as? String == "DELETE" && ($0["path"] as? String)?.hasSuffix("/form/frm_1") == true })
+    }
+
+    // The composer's effort goes with the session, and with a change of it.
+    @Test func theEffortChosenReachesTheModel() async throws {
+        let (service, folder) = try OpenCodeAgentTests.service()
+        defer { service.stop(); try? FileManager.default.removeItem(at: folder) }
+        let conversation = UUID()
+        for effort in ["xhigh", "xhigh", "none", ""] {
+            let target = ChatTarget(url: OpenCodeAgentTests.target.url, model: "M", acceptsImages: false, effort: effort)
+            for try await _ in try await service.reply(to: conversation, history: [ChatMessage(role: .user, text: "Hi")], with: target,
+                                                       files: folder, again: false) {}
+        }
+        let requests = OpenCodeAgentTests.requests(in: folder)
+        func variants(_ path: String) -> [String] {
+            requests.filter { $0["path"] as? String == path }
+                .map { (($0["body"] as? [String: Any])?["model"] as? [String: Any])?["variant"] as? String ?? "default" }
+        }
+        #expect(variants("/api/session") == ["xhigh"])
+        #expect(variants("/api/session/ses_fake1/model") == ["none", "default"])
+    }
+
+    // The app opened again on a code chat: its changes show, and its last turn can be undone,
+    // before a first message starts OpenCode.
+    @Test func changesAndUndoStartTheAgent() async throws {
+        let (service, folder) = try OpenCodeAgentTests.service()
+        defer { service.stop(); try? FileManager.default.removeItem(at: folder) }
+        let conversation = UUID()
+        for try await _ in try await service.reply(to: conversation, history: [ChatMessage(role: .user, text: "Hi")],
+                                                   with: OpenCodeAgentTests.target, files: folder, again: false) {}
+        service.stop()
+        #expect(await service.changes(of: conversation) == nil)
+        #expect(await service.changes(of: conversation, with: OpenCodeAgentTests.target)?.map(\.file) == ["notes.md"])
+        service.stop()
+        try await service.undo(conversation, from: "msg_user", with: OpenCodeAgentTests.target)
+        // A chat with no session starts nothing.
+        service.stop()
+        #expect(await service.changes(of: UUID(), with: OpenCodeAgentTests.target) == nil && service.phase == .stopped)
     }
 
     @Test func theChangesPanelKnowsAGitRepositoryAndTheFilesNamed() throws {
@@ -110,5 +205,18 @@ struct CodeScreenTests {
         await Snapshot.save("code-changes", size: CGSize(width: 1300, height: 780), MainView().environment(state)) { _ in
             try? await Task.sleep(for: .seconds(1))
         }
+        // Auto: the edit goes ahead, and deleting asks, saying why.
+        state.chats.setMode(.auto)
+        #expect(state.chats.mode.title == "Code · Auto")
+        state.draft.text = #"ACTIONS:[["edit", "a.txt"], ["shell", "rm -rf build"]]"#
+        state.sendDraft()
+        try await waitFor(state.chats.reply?.live.permission != nil, "Auto asks", seconds: 20)
+        #expect(state.chats.reply?.live.permission?.resources == ["rm -rf build"])
+        #expect(state.chats.reply?.live.permission?.why == AutoReview.Reason.deletes)
+        await Snapshot.save("code-auto-asks", size: CGSize(width: 1300, height: 780), MainView().environment(state)) { _ in
+            try? await Task.sleep(for: .seconds(1))
+        }
+        state.chats.answer(.once)
+        try await waitFor(state.chats.streaming == nil, "the reply ends", seconds: 20)
     }
 }

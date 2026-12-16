@@ -35,13 +35,13 @@ struct AgentClient: Sendable {
     // MARK: Requests
 
     /// Creates a session working in `directory`, as `agent`, its rules `rules` over the agent's
-    /// own, with `model` of `provider`; returns its ID.
+    /// own, with `model` of `provider`, its `variant` where one is named; returns its ID.
     func createSession(directory: URL, title: String, agent: String?, provider: String, model: String,
-                       rules: [Rule]) async throws -> String {
+                       variant: String? = nil, rules: [Rule]) async throws -> String {
         var body: [String: Any] = [
             "location": ["directory": directory.path(percentEncoded: false)],
             "title": title,
-            "model": ["providerID": provider, "id": model],
+            "model": Self.reference(provider, model, variant),
             "permissions": rules.map { ["action": $0.action, "resource": $0.resource, "effect": $0.effect] },
         ]
         if let agent { body["agent"] = agent }
@@ -90,6 +90,23 @@ struct AgentClient: Sendable {
     /// Makes `agent` the agent `session` runs as, from its next turn.
     func setAgent(_ session: String, _ agent: String) async throws {
         _ = try await send("POST", "/api/session/\(session)/agent", ["agent": agent])
+    }
+
+    /// Makes `model` of `provider`, its `variant` where one is named, the model `session` asks, from
+    /// its next turn.
+    func setModel(_ session: String, provider: String, model: String, variant: String?) async throws {
+        _ = try await send("POST", "/api/session/\(session)/model", ["model": Self.reference(provider, model, variant)])
+    }
+
+    private static func reference(_ provider: String, _ model: String, _ variant: String?) -> [String: String] {
+        var reference = ["providerID": provider, "id": model]
+        reference["variant"] = variant
+        return reference
+    }
+
+    /// Takes back the form `form`, which its asker is told, and goes on without.
+    func cancelForm(_ session: String, _ form: String) async throws {
+        _ = try await data(request("DELETE", "/api/session/\(session)/form/\(form)", nil))
     }
 
     /// Undoes `session`'s turns from the user's message `message` on: their changes to files, as

@@ -41,8 +41,10 @@ final class AgentService {
     private(set) var client: AgentClient?
     private var starting: Task<AgentClient, Error>?
     @ObservationIgnored private var sessions: [UUID: String]
-    /// The agent each session runs as, and the rules set on it, as far as this launch knows.
+    /// The agent each session runs as, the effort it asks for, and the rules set on it, as far as
+    /// this launch knows.
     @ObservationIgnored private var agents: [String: String] = [:]
+    @ObservationIgnored private var efforts: [String: String] = [:]
     @ObservationIgnored private var appliedRules: [String: [AgentClient.Rule]] = [:]
 
     struct Failure: LocalizedError {
@@ -175,9 +177,12 @@ final class AgentService {
     /// The agent's turn on `history`'s last message, in the session of `conversation`, as the
     /// chat's deltas, with the tool calls and questions it brings (`ChatClient.Delta.update`). A
     /// conversation with no session yet, or one whose answer is asked `again`, gets a new session,
-    /// told of the messages before. Stopping the stream stops the turn.
+    /// told of the messages before. Stopping the stream stops the turn. In Auto, what `AutoReview`
+    /// finds safe goes ahead without a question, as long as `auto` says the chat is in Auto still:
+    /// a mode changed as the turn runs gets the questions at once.
     func reply(to conversation: UUID, history: [ChatMessage], with target: ChatTarget, files: URL,
-               again: Bool, place: AgentPlace? = nil, mode: ChatMode = .chat) async throws -> AsyncThrowingStream<ChatClient.Delta, Error> {
+               again: Bool, place: AgentPlace? = nil, mode: ChatMode = .chat,
+               auto: @escaping @MainActor () -> Bool = { true }) async throws -> AsyncThrowingStream<ChatClient.Delta, Error> {
         guard let question = history.last, question.role == .user else {
             throw Failure(errorDescription: "There is no message to answer.")
         }
@@ -186,6 +191,8 @@ final class AgentService {
         // Images go to a model that sees them; documents and PDFs always, as their files.
         var attached = (question.attachments ?? []).filter { $0.kind != .image || target.acceptsImages }
             .map { files.appending(path: $0.file) }
+        // The effort chosen; none named, the model's default.
+        let effort = AgentConfiguration.efforts.contains(target.effort) ? target.effort : ""
         let session: String
         if let kept = sessions[conversation], !again {
             session = kept
@@ -194,6 +201,11 @@ final class AgentService {
             if agents[kept] != mode.agent {
                 try await client.setAgent(kept, mode.agent)
                 agents[kept] = mode.agent
+            }
+            if efforts[kept] != effort {
+                try await client.setModel(kept, provider: AgentConfiguration.provider, model: AgentConfiguration.modelKey,
+                                          variant: effort.isEmpty ? nil : effort)
+                efforts[kept] = effort
             }
             if appliedRules[kept] != Self.rules(place) {
                 try await client.setRules(kept, Self.rules(place))
@@ -204,7 +216,9 @@ final class AgentService {
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             session = try await client.createSession(directory: directory, title: ChatStore.firstLine(question.text),
                                                      agent: mode.agent, provider: AgentConfiguration.provider,
-                                                     model: AgentConfiguration.modelKey, rules: Self.rules(place))
+                                                     model: AgentConfiguration.modelKey,
+                                                     variant: effort.isEmpty ? nil : effort, rules: Self.rules(place))
+            efforts[session] = effort
             appliedRules[session] = Self.rules(place)
             sessions[conversation] = session
             agents[session] = mode.agent
@@ -222,6 +236,7 @@ final class AgentService {
         }
         if text.isEmpty { text = "Read the attached document." }
         let events = client.events()
+        let review = mode == .auto ? AutoReview(folder: place?.directory ?? workspace) : nil
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
@@ -240,6 +255,9 @@ final class AgentService {
                     }
                     var tools: [String: ToolCall] = [:]
                     var reasoningTokens = 0
+                    // The questions not answered yet, which tools run at once ask together: the
+                    // first shows, and the next once it is answered.
+                    var asked: [PermissionRequest] = []
                     while let event = try await iterator.next() {
                         guard event.session == session else { continue }
                         switch event {
@@ -259,10 +277,22 @@ final class AgentService {
                             tools[id, default: ToolCall(id: id, name: "tool")].output = ToolCall.clipped(error)
                             tools[id]!.status = .failed
                             continuation.yield(.init(update: .tool(tools[id]!)))
-                        case .permissionAsked(let request):
-                            continuation.yield(.init(update: .permission(request)))
-                        case .permissionReplied:
-                            continuation.yield(.init(update: .permission(nil)))
+                        case .permissionAsked(var request):
+                            if let review, auto() {
+                                switch review.verdict(on: request, input: request.tool.flatMap { tools[$0]?.input }) {
+                                case .allow:
+                                    if (try? await client.reply(to: request, .once)) != nil { continue }
+                                case .ask(let why): request.why = why
+                                }
+                            }
+                            asked.append(request)
+                            if asked.count == 1 { continuation.yield(.init(update: .permission(request))) }
+                        case .permissionReplied(_, let id):
+                            let shown = asked.first?.id
+                            asked.removeAll { $0.id == id }
+                            if asked.first?.id != shown { continuation.yield(.init(update: .permission(asked.first))) }
+                        // A connector's form, which nothing here can fill in: the turn would wait for good.
+                        case .formCreated(_, let form): try? await client.cancelForm(session, form)
                         case .stepEnded(_, let tokens, _):
                             reasoningTokens += tokens ?? 0
                             continuation.yield(.init(reasoningTokens: reasoningTokens))
@@ -350,15 +380,24 @@ final class AgentService {
     func session(of conversation: UUID) -> String? { sessions[conversation] }
 
     /// The files `conversation`'s session changed, with their diffs: in a git repository alone,
-    /// empty elsewhere; nil where it has no session or OpenCode doesn't run.
-    func changes(of conversation: UUID) async -> [AgentClient.FileChange]? {
-        guard let client, let session = sessions[conversation] else { return nil }
+    /// empty elsewhere; nil where it has no session or OpenCode doesn't run. A chat opened before
+    /// the first message since the app started has OpenCode started for it, with `target`.
+    func changes(of conversation: UUID, with target: ChatTarget? = nil) async -> [AgentClient.FileChange]? {
+        guard let session = sessions[conversation], let client = try? await running(with: target) else { return nil }
         return try? await client.diff(session)
     }
 
+    /// OpenCode as it runs, whatever it runs with, since a turn may be under way; started with
+    /// `target` where it doesn't run. Nil with neither.
+    private func running(with target: ChatTarget?) async throws -> AgentClient? {
+        if let client { return client }
+        guard let target else { return nil }
+        return try await ensure(target)
+    }
+
     /// Undoes `conversation`'s turn from the user's message `turn` on, and its changes to files.
-    func undo(_ conversation: UUID, from turn: String) async throws {
-        guard let client, let session = sessions[conversation] else {
+    func undo(_ conversation: UUID, from turn: String, with target: ChatTarget? = nil) async throws {
+        guard let session = sessions[conversation], let client = try await running(with: target) else {
             throw Failure(errorDescription: "This chat's agent isn't running.")
         }
         try await client.revert(session, from: turn)

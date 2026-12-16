@@ -16,15 +16,23 @@ Website: [perseus-sepahi.github.io/software/baby-blue](https://perseus-sepahi.gi
 - **Projects** with their own instructions, folder, documents, skills and connectors.
 - **Documents**: PDF, Word, RTF, HTML, Markdown, text and code, read as text; small ones go to the
   model whole, long ones it searches.
-- **Code**: work in a folder of yours in three modes. *Ask* asks before each change or command,
-  *Accept Edits* changes files and asks before commands, and *Plan* only reads. A changes panel
-  shows the diffs, and *Undo Last Turn* puts the files back (in a git repository).
+- **Code**: work in a folder of yours in four modes. *Ask* asks before each change or command,
+  *Accept Edits* changes files and asks before commands, *Auto* does both on its own inside the
+  folder (below), and *Plan* only reads. A changes panel shows the diffs, and *Undo Last Turn* puts
+  the files back (in a git repository).
 - **Skills** (folders with a `SKILL.md`) and **connectors** (MCP servers, local commands or
   addresses), for every chat or per project.
 - **Images**, with a model that sees them.
 - **Instructions for every chat**, a light or dark look, and zoom (⌘+ / ⌘−).
 - **A working line** under every reply: what the model or agent is doing now, its tokens and its
   speed, so a long turn never looks stalled.
+
+New in 0.10.0, **Auto mode**: the model edits files and runs the commands it needs in your folder
+without stopping at each one. Baby Blue checks every action first and still asks before anything
+that deletes files, reaches outside the folder, goes online, touches secrets (`.env`) or git's
+history, runs as administrator, or that it doesn't recognize, and says why. It is a check, not a
+sandbox: your project's own scripts and tests run unasked and can do what any program of yours can,
+so use it on projects you trust, in a git repository.
 
 New in 0.9.0:
 
@@ -33,7 +41,8 @@ New in 0.9.0:
   **Talk**, a spoken conversation that listens, answers aloud and listens again.
 - **Math as equations**: LaTeX in replies (`$…$`, `$$…$$`, `\(…\)`, `\[…\]`) is typeset by KaTeX.
 
-Every tool asks before it acts, except reading and searching what you gave it. The default model
+Every tool asks before it acts, except reading and searching what you gave it, and what Accept Edits
+and Auto do unasked when you choose them. The default model
 is [Qwen4-35B-A3B-Uncensored](https://huggingface.co/OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF)
 (Q4_K_M, with vision); any model Splash serves works.
 

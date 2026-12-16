@@ -32,6 +32,10 @@ struct PermissionRequest: Equatable, Sendable, Identifiable {
     let resources: [String]
     /// The change an edit would make, as a unified diff, where it has one.
     let patch: String?
+    /// Why Auto mode asks instead of answering itself (`AutoReview`); nil in the other modes.
+    var why: String?
+    /// The tool call that asks, by its ID.
+    var tool: String?
 }
 
 /// The one change a tool call or a permission brings to a reply.
@@ -121,6 +125,8 @@ enum AgentEvent: Equatable, Sendable {
     case toolFailed(session: String, id: String, error: String)
     case permissionAsked(PermissionRequest)
     case permissionReplied(session: String, request: String)
+    /// A form for the user to fill in, which the app doesn't show.
+    case formCreated(session: String, form: String)
     /// The tokens a step's thinking took, and all it wrote.
     case stepEnded(session: String, reasoningTokens: Int?, outputTokens: Int? = nil)
     /// The turn ended: answered, stopped, or failed with `error`.
@@ -132,7 +138,7 @@ enum AgentEvent: Equatable, Sendable {
         case .connected: nil
         case .reasoning(let session, _), .text(let session, _), .toolStarted(let session, _, _),
              .toolCalled(let session, _, _), .toolSucceeded(let session, _, _), .toolFailed(let session, _, _),
-             .permissionReplied(let session, _), .stepEnded(let session, _, _), .finished(let session, _):
+             .permissionReplied(let session, _), .formCreated(let session, _), .stepEnded(let session, _, _), .finished(let session, _):
             session
         case .permissionAsked(let request): request.session
         }
@@ -144,6 +150,8 @@ enum AgentEvent: Equatable, Sendable {
               let type = object["type"] as? String else { return nil }
         let data = object["data"] as? [String: Any] ?? [:]
         if type == "server.connected" { return .connected }
+        if type == "form.created", let form = data["form"] as? [String: Any], let session = form["sessionID"] as? String,
+           let id = form["id"] as? String { return .formCreated(session: session, form: id) }
         guard let session = data["sessionID"] as? String else { return nil }
         let id = data["id"] as? String ?? ""
         switch type {
@@ -164,7 +172,8 @@ enum AgentEvent: Equatable, Sendable {
             let patch = files.compactMap { $0["patch"] as? String }.joined(separator: "\n")
             return .permissionAsked(PermissionRequest(id: id, session: session, action: data["action"] as? String ?? "",
                                                       resources: data["resources"] as? [String] ?? [],
-                                                      patch: patch.isEmpty ? nil : patch))
+                                                      patch: patch.isEmpty ? nil : patch,
+                                                      tool: (data["source"] as? [String: Any])?["id"] as? String))
         case "permission.replied":
             return .permissionReplied(session: session, request: data["requestID"] as? String ?? "")
         case "session.step.ended":
@@ -223,14 +232,16 @@ extension TranscriptMessage.Permission {
     init(_ request: PermissionRequest) {
         id = request.id
         let what = request.resources.joined(separator: ", ")
-        switch request.action {
-        case "webfetch": title = "Read a web page?"
-        case "websearch": title = "Search the web?"
-        case "edit", "write": title = "Change files?"
-        case "shell": title = "Run a command?"
-        case "read": title = "Read a file?"
-        default: title = "Use \(request.action)?"
+        let question = switch request.action {
+        case "webfetch": "Read a web page?"
+        case "websearch": "Search the web?"
+        case "edit", "write": "Change files?"
+        case "shell": "Run a command?"
+        case "read": "Read a file?"
+        case "external_directory": "Work outside the project’s folder?"
+        default: "Use \(request.action)?"
         }
+        title = [question, request.why].compactMap { $0 }.joined(separator: " ")
         detail = what
         patch = request.patch
     }
