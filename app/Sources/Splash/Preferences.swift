@@ -22,6 +22,8 @@ enum Preference {
     /// them on the next launch should the app quit without stopping them.
     static let serverPID = "serverPID"
     static let installerPID = "installerPID"
+    /// OpenCode, kept the same way (Baby Blue).
+    static let agentPID = "agentPID"
     /// The port of the server an app before 1.6 kept beside its ID alone (`Server.stopLeftover`).
     static let olderServerPort = "serverPort"
 }

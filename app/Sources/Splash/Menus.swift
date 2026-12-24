@@ -98,7 +98,8 @@ struct MenuBarPanel: View {
             PanelRow(title: "Quit \(Brand.name)", shortcut: "⌘Q") { NSApp.terminate(nil) }
         }
         .padding(6)
-        .frame(width: 300)
+        .frame(width: Zoom.width(300))
+        .font(Zoom.body)
         .onAppear { state.panelShows = true }
         .onDisappear { state.panelShows = false }
     }

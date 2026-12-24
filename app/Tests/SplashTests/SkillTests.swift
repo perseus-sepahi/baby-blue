@@ -31,6 +31,14 @@ struct SkillTests {
         let installed = try store.install(from: source)
         #expect(store.skills.map(\.name) == ["haiku-writer"])
         #expect(FileManager.default.fileExists(atPath: installed.folder.appending(path: "examples.md").path))
+        // Installed again from where it is installed, it stays: removed first, it was gone for good.
+        try "changed".write(to: installed.folder.appending(path: "examples.md"), atomically: true, encoding: .utf8)
+        _ = try store.install(from: installed.folder)
+        #expect(try String(contentsOf: installed.folder.appending(path: "examples.md"), encoding: .utf8) == "changed")
+        // And again from its source, the new copy takes the earlier one's place, whole.
+        _ = try store.install(from: source)
+        #expect(try String(contentsOf: installed.folder.appending(path: "examples.md"), encoding: .utf8) == "extra")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: installed.folder.deletingLastPathComponent().path).filter { $0.hasPrefix(".installing") }.isEmpty)
         // An archive of another, as a .skill file is.
         let other = root.appending(path: "source/memo-style", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)

@@ -93,6 +93,9 @@ const markdown = (() => {
       const end = state.src.indexOf(close, from);
       if (end <= from || end + close.length > state.posMax) return false;
       if (!markAt(state.src, end, close)) return false;
+      // Two tiers of price in a paragraph, "($$) or ($$)", hold no formula between them: TeX
+      // doesn't begin by closing a bracket, nor end by opening one.
+      if (open === '$$' && /^\s*[)\]},.;:!?]|[(\[{]\s*$/.test(state.src.slice(from, end))) return false;
       if (!silent) {
         const token = state.push('math_inline', 'code', 0);
         token.content = state.src.slice(state.pos, end + close.length);

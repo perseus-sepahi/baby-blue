@@ -1,4 +1,4 @@
-// Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): tool calls, permission questions, what the agent does as it works and the reply read aloud go to the page.
+// Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): tool calls, permission questions, what the agent does as it works, the messages sent as it works and the reply read aloud go to the page.
 import SwiftUI
 import WebKit
 
@@ -182,6 +182,24 @@ struct TranscriptMessage: Encodable, Equatable {
         let patch: String?
     }
 
+    /// The messages sent as the agent works on the reply, each until it reads it (Baby Blue).
+    let queued: [Queued]
+
+    struct Queued: Encodable, Equatable {
+        let id: UUID
+        let text: String
+        /// What is said under it: that the agent has yet to read it, and what it carries.
+        let note: String
+
+        init(_ message: ChatMessage, asked: Bool) {
+            id = message.id
+            text = message.text
+            let attached = message.attachments?.count ?? 0
+            let carries = attached == 0 ? nil : attached == 1 ? "1 attachment" : "\(attached) attachments"
+            note = ([asked ? "Sent as the answer" : "Sent · read before its next step"] + [carries].compactMap { $0 }).joined(separator: " · ")
+        }
+    }
+
     init(_ message: ChatMessage, live: ChatStore.Live?, asleep: Bool, name: (String) -> String) {
         id = message.id
         role = message.role
@@ -195,13 +213,14 @@ struct TranscriptMessage: Encodable, Equatable {
         self.live = live != nil
         tools = message.tools ?? []
         permission = live?.permission.map(Permission.init)
+        queued = (live?.queued ?? []).map { Queued($0, asked: false) }
         details = [message.model.map(name), message.tokensPerSecond.map { "\(Format.whole($0)) tok/s" },
                    message.stopped == true ? "Stopped" : nil]
             .compactMap { $0 }.joined(separator: " · ")
     }
 
     private enum CodingKeys: CodingKey {
-        case id, role, text, reasoning, images, documents, error, line, work, live, details, tools, permission
+        case id, role, text, reasoning, images, documents, error, line, work, live, details, tools, permission, queued
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -219,6 +238,7 @@ struct TranscriptMessage: Encodable, Equatable {
         try container.encode(details, forKey: .details)
         try container.encode(tools, forKey: .tools)
         try container.encode(permission, forKey: .permission)
+        try container.encode(queued, forKey: .queued)
     }
 }
 

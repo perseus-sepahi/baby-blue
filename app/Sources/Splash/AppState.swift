@@ -150,6 +150,7 @@ final class AppState {
         let agent = AgentService(folder: folders.chats.deletingLastPathComponent(), log: folders.logs.appending(path: "agent.log"),
                                  readsLoginPath: true)
         let searchKeychain = Keychain(service: keychain.service, account: "Web search key")
+        agent.record = ChildRecord(defaults: defaults, key: Preference.agentPID, stop: SIGTERM, killAfter: .seconds(3))
         agent.search = (defaults.string(forKey: "webSearchProvider")).flatMap(WebSearchProvider.init(rawValue:)) ?? .tavily
         agent.searchKey = try? searchKeychain.read()
         self.agent = agent
@@ -359,6 +360,8 @@ final class AppState {
         await listed()
         await installer.stopLeftover { self.launchWait = "Stopping the download \(Brand.name) left running…" }
         await server.stopLeftover { self.launchWait = "Stopping the model \(Brand.name) left running…" }
+        // OpenCode, should the app have ended without stopping it, as after a crash (Baby Blue).
+        await agent.record?.stopLeftover(olderApps: { _ in false })
         families = await served.value
         launchWait = nil
         installCached()
@@ -571,8 +574,9 @@ final class AppState {
     /// done, or failed, holds nothing back: the server checks the prompt too, and says so if it is
     /// too long.
     var canSendDraft: Bool {
-        guard !draft.isEmpty, draft.attaching == 0, server.answers, chats.streaming == nil,
-              attachmentProblem == nil else { return false }
+        guard !draft.isEmpty, draft.attaching == 0, server.answers, attachmentProblem == nil else { return false }
+        // As the agent works on the open chat's reply, a message reaches it before its next step (Baby Blue).
+        if chats.streaming != nil { return chats.takesMessages }
         return overflow == nil
     }
 
@@ -664,6 +668,9 @@ final class AppState {
 
     /// Opens project `id`: a chat of another project that was open gives way to a new chat (Baby Blue).
     func openProject(_ id: UUID) {
+        // Not while the server takes a new chat's first message: that chat is the open project's,
+        // and would open under the other, the message box naming a folder it doesn't work in.
+        guard !chats.sendingFirstMessage else { return }
         projects.open = id
         if let open = chats.current, (open.project ?? Project.generalID) != id { newChat() }
     }

@@ -72,6 +72,10 @@ struct ConnectorTests {
         #expect(lab["command"] as? [String] == ["python3", "lab.py"])
         #expect(lab["codemode"] as? Bool == false)
         #expect((lab["environment"] as? [String: String])?["LAB_TOKEN"] == "{env:BABY_BLUE_MCP_0_0}")
+        // Its process gets its own secret, and nothing of the others', the keys or OpenCode's password.
+        let given = try #require(lab["environment"] as? [String: String])
+        #expect(given["BABY_BLUE_MCP_1_0"] == "" && given["OPENCODE_SERVER_PASSWORD"] == "" && given["TAVILY_API_KEY"] == "")
+        #expect(given["BABY_BLUE_MODEL_KEY"] == "" && given["BABY_BLUE_MCP_0_0"] == nil)
         let web = try #require(servers["web"] as? [String: Any])
         #expect((web["headers"] as? [String: String])?["Authorization"] == "{env:BABY_BLUE_MCP_1_0}")
         let environment = configuration.environment(root: URL(filePath: "/tmp/a"), password: "p", base: ["PATH": "/bin"])

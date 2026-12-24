@@ -1,5 +1,6 @@
-// Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): tool calls, permission cards and the line
-// that says what the agent does as it works.
+// Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): tool calls among a reply's text in the
+// order they came, permission cards, the line that says what the agent does as it works, and the
+// messages sent as it works.
 // The Chat's transcript: the open conversation as the app sends it (Transcript.swift). The app
 // calls page.setup once the page has loaded, show with the whole conversation when it changes, and
 // update with its last message alone, a reply as it streams or once it has ended; the page sends
@@ -35,10 +36,10 @@ const transcript = (() => {
     '<div class="line"><button type="button" class="hover toggle"><span class="glyph chevron"></span>' +
     '<span class="verb"></span><span class="facts"></span></button>' +
     '<div class="thought"><div class="fold"><div class="reasoning"><div class="text"><div></div></div></div></div></div></div>' +
-    '<div class="tools"></div>' +
-    '<div class="markdown"></div>' +
+    '<div class="body"></div>' +
     '<div class="permission"></div>' +
     '<div class="working" hidden><span class="pulse"></span><span class="verb"></span><span class="facts"></span></div>' +
+    '<div class="queued" hidden></div>' +
     '<p class="error"><span class="glyph warning"></span><span class="message"></span></p>' +
     '<div class="actions"><button type="button" class="hover copy-reply" title="Copy" aria-label="Copy Reply">' + markdown.copyGlyphs +
     '</button><button type="button" class="hover speak" title="Read Aloud" aria-label="Read Aloud"><span class="glyph speak"></span></button>' +
@@ -75,7 +76,8 @@ const transcript = (() => {
       a.details === b.details && a.line?.verb === b.line?.verb && a.line?.facts === b.line?.facts &&
       a.line?.since === b.line?.since && a.work?.verb === b.work?.verb && a.work?.facts === b.work?.facts &&
       a.work?.since === b.work?.since && sameAttachments(a, b) &&
-      JSON.stringify(a.tools) === JSON.stringify(b.tools) && JSON.stringify(a.permission) === JSON.stringify(b.permission);
+      JSON.stringify(a.tools) === JSON.stringify(b.tools) && JSON.stringify(a.permission) === JSON.stringify(b.permission) &&
+      JSON.stringify(a.queued) === JSON.stringify(b.queued);
   }
 
   const sameAttachments = (a, b) => a.images.length === b.images.length && a.images.every((image, index) => image === b.images[index]) &&
@@ -118,9 +120,9 @@ const transcript = (() => {
     error.hidden = message.error === null;
     element.classList.toggle('live', message.live);
     element.querySelector('.details').textContent = message.details;
-    drawTools(element, message);
     drawPermission(element, message);
     drawWork(element, message);
+    drawQueued(element, message);
     element.querySelector('.actions').setAttribute('aria-hidden', message.live);
     if (!message.live) estimate(element, message.text, replyText(message.line !== null, message.error !== null));
     view.later = later;
@@ -129,21 +131,23 @@ const transcript = (() => {
 
   // Baby Blue: the agent's tool calls, each a row that opens to what it gave back.
   const toolWords = {
-    read: 'Read', glob: 'Listed files', grep: 'Searched files', webfetch: 'Read page', websearch: 'Searched the web',
-    edit: 'Edited', write: 'Wrote', shell: 'Ran', question: 'Asked'
+    read: 'Read', glob: 'Listed files', grep: 'Searched files', list: 'Listed files', webfetch: 'Read page', websearch: 'Searched the web',
+    edit: 'Edited', write: 'Wrote', shell: 'Ran', question: 'Asked', skill: 'Used skill'
   };
 
   function toolSummary(tool) {
     let input = {};
     try { input = JSON.parse(tool.input || '{}'); } catch (error) { input = {}; }
-    const subject = input.url ?? input.query ?? input.command ?? input.path ?? input.filePath ?? input.pattern ?? '';
+    const subject = input.url ?? input.query ?? input.command ?? input.path ?? input.filePath ?? input.pattern ?? input.name ?? '';
     return String(subject);
   }
 
-  function drawTools(element, message) {
-    const box = element.querySelector('.tools');
-    const tools = message.tools ?? [];
-    box.hidden = tools.length === 0;
+  // A run of tool calls: its rows, drawn again only as a call of its changes, and those the reader
+  // opened still open.
+  function drawTools(box, tools) {
+    const drawn = JSON.stringify(tools);
+    if (box.drawn === drawn) return;
+    box.drawn = drawn;
     const open = new Set([...box.querySelectorAll('details[open]')].map(details => details.dataset.id));
     box.replaceChildren(...tools.map(tool => {
       const details = document.createElement('details');
@@ -160,6 +164,61 @@ const transcript = (() => {
       details.append(summary, output);
       return details;
     }));
+  }
+
+  // What a reply says and what the agent did, in the order they came: each stretch of text a block
+  // of Markdown, each run of tool calls a list of rows, a call standing where the text had come to
+  // as it was made (its `at`, in the text's UTF-16 units). A chat an earlier app kept says nothing
+  // of where, and its calls show over its text. The last block of text is the one that grows.
+  function parts(message) {
+    const tools = message.tools ?? [];
+    const place = tool => Math.min(tool.at ?? 0, message.text.length);
+    const found = [];
+    let from = 0;
+    for (const cut of [...new Set(tools.map(place))].sort((a, b) => a - b)) {
+      if (cut > from) found.push({key: `text-${from}`, from, to: cut});
+      found.push({key: `tools-${cut}`, tools: tools.filter(tool => place(tool) === cut)});
+      from = cut;
+    }
+    found.push({key: `text-${from}`, from, to: Infinity});
+    return found;
+  }
+
+  // Draws a reply's blocks, of which `shown` is as much of its text as shows yet (page.paced). Each
+  // keeps its element as the reply grows, by where it starts, so that text that streams draws only
+  // its own end, and a row the reader opened stays open.
+  function drawBody(view, shown) {
+    const {element, message} = view;
+    const body = element.querySelector('.body');
+    const blocks = (view.blocks ??= new Map());
+    const found = parts(message);
+    const wanted = found.map((part, index) => {
+      let block = blocks.get(part.key);
+      if (!block) {
+        block = document.createElement('div');
+        block.className = part.tools ? 'tools' : 'markdown';
+        blocks.set(part.key, block);
+      }
+      if (part.tools) {
+        drawTools(block, part.tools);
+      } else {
+        // The break before what follows a tool call is the room between the blocks.
+        const text = shown.text.slice(part.from, part.to).replace(/^\s+/, '');
+        const live = message.live && index === found.length - 1;
+        if (view.later) {
+          markdown.later(block, text);
+        } else {
+          if (live && element.isConnected && block.markdown?.text !== text) follow.ease();
+          markdown.draw(block, text, live);
+        }
+        block.hidden = text === '';
+      }
+      return block;
+    });
+    for (const key of [...blocks.keys()]) if (!found.some(part => part.key === key)) blocks.delete(key);
+    if (wanted.length !== body.children.length || wanted.some((block, index) => body.children[index] !== block)) body.replaceChildren(...wanted);
+    body.hidden = wanted.every(block => block.hidden);
+    view.later = false;
   }
 
   // Baby Blue: what the agent asks before a tool acts, with the answers.
@@ -186,19 +245,10 @@ const transcript = (() => {
     box.replaceChildren(...parts);
   }
 
-  // What shows of a reply's texts, as page.paced lets them out: its Markdown, which the page
-  // follows easing while it streams, and its thinking.
+  // What shows of a reply's texts, as page.paced lets them out: its Markdown among its tool calls,
+  // which the page follows easing while it streams, and its thinking.
   function drawTexts(view, shown) {
-    const {element, message} = view;
-    const body = element.querySelector('.markdown');
-    if (view.later) {
-      view.later = false;
-      markdown.later(body, shown.text);
-    } else {
-      if (message.live && element.isConnected && body.markdown?.text !== shown.text) follow.ease();
-      markdown.draw(body, shown.text, message.live);
-    }
-    body.hidden = shown.text === '';
+    drawBody(view, shown);
     view.shown = shown;
     drawThought(view);
   }
@@ -242,6 +292,26 @@ const transcript = (() => {
       const words = [work.facts, seconds].filter(Boolean).join(' · ');
       facts.textContent = words ? `· ${words}` : '';
     });
+  }
+
+  // Baby Blue: the messages sent as the agent works, under what it has said so far, each until the
+  // agent reads it: then it is a message of the chat's, in this place, and the reply goes on under it.
+  function drawQueued(element, message) {
+    const box = element.querySelector('.queued');
+    const queued = message.live ? message.queued ?? [] : [];
+    box.hidden = queued.length === 0;
+    const drawn = JSON.stringify(queued);
+    if (box.drawn === drawn) return;
+    box.drawn = drawn;
+    box.replaceChildren(...queued.map(sent => {
+      const item = document.createElement('div');
+      item.className = 'sent';
+      const bubble = Object.assign(document.createElement('p'), {className: 'bubble', textContent: sent.text});
+      bubble.hidden = sent.text === '';
+      item.append(bubble, Object.assign(document.createElement('span'), {className: 'note', textContent: sent.note}));
+      return item;
+    }));
+    if (queued.length > 0) follow.toLatest();
   }
 
   // The thinking a line opens to, drawn while it shows: its latest lines or all of it, as the line

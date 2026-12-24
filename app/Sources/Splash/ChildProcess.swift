@@ -1,3 +1,4 @@
+// Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): a record forgets its program by process ID, once that process has ended.
 import Darwin
 import Foundation
 
@@ -260,6 +261,11 @@ struct ChildRecord {
 
     func forget() {
         defaults.removeObject(forKey: key)
+    }
+
+    /// Forgets the program kept where it is process `pid`, which ended.
+    func forget(_ pid: pid_t) {
+        if (defaults.array(forKey: key) as? [Int])?.first == Int(pid) { forget() }
     }
 
     /// Stops the program kept, if it still runs, and forgets it once it has ended; one still

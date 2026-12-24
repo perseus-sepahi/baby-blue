@@ -65,7 +65,14 @@ struct MainView: View {
                 state.transcript.page.load()
                 state.windowShows = true
             }
-            .onDisappear { state.windowShows = false }
+            .onDisappear {
+                state.windowShows = false
+                // Baby Blue: the microphone goes off with the window that shows it is on.
+                state.voice.leftChat()
+            }
+            .onChange(of: state.section) { _, section in
+                if section != .chat { state.voice.leftChat() }
+            }
     }
 
     @ViewBuilder private var content: some View {

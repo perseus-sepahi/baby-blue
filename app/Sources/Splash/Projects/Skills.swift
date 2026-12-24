@@ -94,8 +94,18 @@ final class SkillStore {
         let skill = try Skill.read(try String(contentsOf: skillFile, encoding: .utf8), folder: skillFile.deletingLastPathComponent())
         try manager.createDirectory(at: folder, withIntermediateDirectories: true)
         let destination = folder.appending(path: skill.name, directoryHint: .isDirectory)
-        if manager.fileExists(atPath: destination.path) { try manager.removeItem(at: destination) }
-        try manager.copyItem(at: skill.folder, to: destination)
+        // Installed from where it is installed, it is there already: removed first, it would be gone for good.
+        if skill.folder.resolvingSymlinksInPath().standardizedFileURL != destination.resolvingSymlinksInPath().standardizedFileURL {
+            // Whole before it takes the earlier copy's place, which a copy that fails then leaves as it was.
+            let fresh = folder.appending(path: ".installing-\(UUID().uuidString)", directoryHint: .isDirectory)
+            defer { try? manager.removeItem(at: fresh) }
+            try manager.copyItem(at: skill.folder, to: fresh)
+            if manager.fileExists(atPath: destination.path) {
+                _ = try manager.replaceItemAt(destination, withItemAt: fresh)
+            } else {
+                try manager.moveItem(at: fresh, to: destination)
+            }
+        }
         everywhere.insert(skill.name)
         save()
         reload()

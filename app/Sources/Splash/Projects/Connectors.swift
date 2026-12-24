@@ -195,25 +195,61 @@ final class ConnectorStore {
 /// The PATH of the user's login shell, which an app opened from the Finder doesn't get: where
 /// Node, uv and the tools of code sessions are.
 enum LoginPath {
+    /// What the shell has written so far, read as it comes.
+    private final class Output: @unchecked Sendable {
+        private let lock = NSLock()
+        private var text = ""
+        private static let marker = "__BABY_BLUE_PATH__"
+
+        /// Takes `data`; whether the PATH's line is whole now.
+        func take(_ data: Data) -> Bool {
+            lock.withLock {
+                text += String(decoding: data, as: UTF8.self)
+                return text.split(separator: "\n", omittingEmptySubsequences: false).dropLast().contains { $0.hasPrefix(Self.marker) }
+            }
+        }
+
+        var path: String? {
+            lock.withLock {
+                text.split(separator: "\n").first { $0.hasPrefix(Self.marker) }.map { String($0.dropFirst(Self.marker.count)) }
+                    .flatMap { $0.isEmpty ? nil : $0 }
+            }
+        }
+    }
+
+    /// The PATH the login shell `shell` sets, or nil where it gives none within `timeout`. It is
+    /// read up to its own line, not to the output's end, which a job the shell's startup files
+    /// leave running would hold open for good; and a shell still running at the limit is killed,
+    /// as an interactive one ignores being asked to end.
     static func read(shell: String = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh",
                      timeout: Duration = .seconds(5)) async -> String? {
-        await Task.detached {
-            let process = Process()
-            process.executableURL = URL(filePath: shell)
-            process.arguments = ["-ilc", "printf '\\n__BABY_BLUE_PATH__%s\\n' \"$PATH\""]
-            let output = Pipe()
-            process.standardOutput = output
-            process.standardError = FileHandle.nullDevice
-            process.standardInput = FileHandle.nullDevice
-            guard (try? process.run()) != nil else { return nil }
-            let deadline = DispatchTime.now() + .milliseconds(Int(timeout.components.seconds * 1000))
-            DispatchQueue.global().asyncAfter(deadline: deadline) { if process.isRunning { process.terminate() } }
-            let data = output.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            let text = String(decoding: data, as: UTF8.self)
-            return text.split(separator: "\n").first { $0.hasPrefix("__BABY_BLUE_PATH__") }
-                .map { String($0.dropFirst("__BABY_BLUE_PATH__".count)) }
-                .flatMap { $0.isEmpty ? nil : $0 }
-        }.value
+        let seconds = Double(timeout.components.seconds) + Double(timeout.components.attoseconds) / 1e18
+        return await Task.detached { waited(shell: shell, seconds: seconds) }.value
+    }
+
+    /// Runs the shell and waits for its PATH, on the thread that calls it.
+    private static func waited(shell: String, seconds: Double) -> String? {
+        let process = Process()
+        process.executableURL = URL(filePath: shell)
+        process.arguments = ["-ilc", "printf '\\n__BABY_BLUE_PATH__%s\\n' \"$PATH\""]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        process.standardInput = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return nil }
+        let output = Output()
+        let done = DispatchSemaphore(value: 0)
+        let reading = pipe.fileHandleForReading
+        reading.readabilityHandler = { handle in
+            let data = handle.availableData
+            if data.isEmpty || output.take(data) {
+                handle.readabilityHandler = nil
+                done.signal()
+            }
+        }
+        _ = done.wait(timeout: .now() + seconds)
+        reading.readabilityHandler = nil
+        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+        return output.path
     }
 }

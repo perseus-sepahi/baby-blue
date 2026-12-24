@@ -42,6 +42,15 @@ enum ChatMode: String, Codable, CaseIterable, Sendable, Identifiable {
     var id: String { rawValue }
     var isCode: Bool { self != .chat }
 
+    /// How much of what its agent asks the app answers itself (`AutoReview`); nil where the user answers all of it.
+    var review: AutoReview.Level? {
+        switch self {
+        case .edits: .edits
+        case .auto: .auto
+        case .chat, .ask, .plan: nil
+        }
+    }
+
     /// The OpenCode agent it runs as (`AgentConfiguration.json`).
     var agent: String {
         switch self {
@@ -78,8 +87,8 @@ enum ChatMode: String, Codable, CaseIterable, Sendable, Identifiable {
         switch self {
         case .chat: "Answers and reads pages; changes nothing"
         case .ask: "Works in the project's folder; asks before each change or command"
-        case .edits: "Changes files without asking; asks before commands"
-        case .auto: "Works in the project's folder without asking; asks before it deletes, leaves the folder, goes online or runs what it doesn't know"
+        case .edits: "Changes files and runs commands that only look, without asking; asks before it runs anything else"
+        case .auto: "Works without asking; asks before it deletes, changes something outside the folder, goes online or runs what it doesn't know"
         case .plan: "Reads and plans; changes nothing and runs nothing"
         }
     }
@@ -87,8 +96,9 @@ enum ChatMode: String, Codable, CaseIterable, Sendable, Identifiable {
     /// What its tools may do. Reading and searching are allowed; the web asks; a subagent, which
     /// would work under rules of its own, is refused (M6: one made an edit in Plan). Any other tool
     /// asks in Ask, Accept Edits and Auto, so that one not named here never acts unasked, and is
-    /// refused in Plan and Chat. In Auto everything Ask asks is asked too, of the app, which answers
-    /// what it can (`AutoReview`). OpenCode's question tool is refused: its questions come as forms,
+    /// refused in Plan and Chat. In Accept Edits and Auto everything Ask asks is asked too, of the
+    /// app, which answers what it can (`AutoReview`): OpenCode's own rules would let a change to
+    /// git's files or to a file of keys through with the rest. OpenCode's question tool is refused: its questions come as forms,
     /// which the app doesn't show, and a turn would wait on one for good; the model asks in its
     /// reply instead. The last rule that matches wins.
     var rules: [AgentClient.Rule] {
@@ -102,8 +112,7 @@ enum ChatMode: String, Codable, CaseIterable, Sendable, Identifiable {
         ]
         switch self {
         case .chat: return AgentConfiguration.chatRules
-        case .ask, .auto: return [rule("*", "ask")] + reading + guarded
-        case .edits: return [rule("*", "ask")] + reading + [rule("edit", "allow"), rule("write", "allow")] + guarded
+        case .ask, .edits, .auto: return [rule("*", "ask")] + reading + guarded
         case .plan: return [rule("*", "deny")] + reading + guarded
         }
     }
@@ -196,7 +205,9 @@ struct AgentConfiguration: Equatable, Sendable {
                     "name": "Splash (this Mac)",
                     "package": "@opencode/ai/providers/openai-compatible",
                     // OpenCode lists a provider only with a key; Splash takes none unless one is set.
-                    "settings": ["baseURL": server.appending(path: "v1").absoluteString, "apiKey": apiKey ?? "splash-local"],
+                    // One set goes to OpenCode in its environment (`environment`): no file holds it.
+                    "settings": ["baseURL": server.appending(path: "v1").absoluteString,
+                                 "apiKey": apiKey?.isEmpty == false ? "{env:\(Self.modelKeyVariable)}" : "splash-local"],
                     "models": [Self.modelKey: model],
                 ],
             ],
@@ -227,7 +238,11 @@ struct AgentConfiguration: Equatable, Sendable {
                 })
                 switch connector.kind {
                 case .local:
-                    servers[connector.server] = ["type": "local", "command": connector.command, "environment": secrets, "codemode": false]
+                    // Its process starts with OpenCode's own environment under what is set here: the
+                    // other connectors' secrets, the keys and OpenCode's password are set to nothing.
+                    var environment = Dictionary(uniqueKeysWithValues: withheld(from: index).map { ($0, "") })
+                    environment.merge(secrets) { $1 }
+                    servers[connector.server] = ["type": "local", "command": connector.command, "environment": environment, "codemode": false]
                 case .remote:
                     servers[connector.server] = ["type": "remote", "url": connector.url, "headers": secrets, "codemode": false, "oauth": false]
                 }
@@ -236,6 +251,29 @@ struct AgentConfiguration: Equatable, Sendable {
         }
         return (try? JSONSerialization.data(withJSONObject: config, options: [.prettyPrinted, .sortedKeys])) ?? Data()
     }
+
+    /// What the commands a session runs find in their environment: the user's own, as far as the
+    /// app passes it on, their PATH as the login shell has it. None of what OpenCode itself runs
+    /// with (`environment`): its password, the keys of the web search and the connectors, and
+    /// folders of its own in place of the user's settings.
+    func commandEnvironment(base: [String: String]) -> [String: String] {
+        var environment = base.filter { ["PATH", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "USER", "LOGNAME", "SHELL", "HOME", "TERM"].contains($0.key) }
+        environment["PATH"] = path ?? environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
+        return environment
+    }
+
+    /// The variables of OpenCode's environment that the process of connector `index` has no use
+    /// for: every secret but its own, by the name it reaches OpenCode in.
+    private func withheld(from index: Int) -> [String] {
+        var names = ["OPENCODE_SERVER_PASSWORD", Self.modelKeyVariable] + WebSearchProvider.allCases.map(\.environmentVariable)
+        for (other, connector) in connectors.enumerated() where other != index {
+            names += (0..<connector.secrets.count).map { Self.secretVariable(other, $0) }
+        }
+        return names
+    }
+
+    /// The environment variable the model server's key reaches OpenCode in.
+    static let modelKeyVariable = "BABY_BLUE_MODEL_KEY"
 
     /// The environment variable a connector's secret reaches OpenCode in.
     static func secretVariable(_ connector: Int, _ secret: Int) -> String { "BABY_BLUE_MCP_\(connector)_\(secret)" }
@@ -261,6 +299,7 @@ struct AgentConfiguration: Equatable, Sendable {
             environment[flag] = "1"
         }
         environment["OPENCODE_SERVER_PASSWORD"] = password
+        if let apiKey, !apiKey.isEmpty { environment[Self.modelKeyVariable] = apiKey }
         if let search, let searchKey, !searchKey.isEmpty { environment[search.environmentVariable] = searchKey }
         return environment
     }

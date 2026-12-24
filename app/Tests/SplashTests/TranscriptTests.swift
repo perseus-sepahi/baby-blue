@@ -32,7 +32,7 @@ struct TranscriptTests {
         let messages = try #require(json["messages"] as? [[String: Any]])
         #expect(messages.map { $0["role"] as? String } == ["user", "assistant", "user", "assistant"])
         // Every key there, null for none.
-        #expect(messages.allSatisfy { Set($0.keys) == ["id", "role", "text", "reasoning", "images", "documents", "error", "line", "work", "live", "details", "tools", "permission"] })
+        #expect(messages.allSatisfy { Set($0.keys) == ["id", "role", "text", "reasoning", "images", "documents", "error", "line", "work", "live", "details", "tools", "permission", "queued"] })
         // Images as the addresses the page loads them from, which the app serves; PDFs as their
         // chips say them.
         #expect(messages[0]["images"] as? [String] == ["chat-image://\(conversation.messages[0].id.uuidString)/0"])
@@ -849,6 +849,90 @@ struct TranscriptTests {
 
     /// The transcript's page, loaded in a window off the screen, drawn as on screen, as WebKit
     /// holds back the animation frames of a page it can't see.
+    // Baby Blue: what a reply says and what the agent did show in the order they came, a tool call
+    // where the text had come to as it was made; a chat an earlier app kept shows its calls first.
+    @Test func aReplyShowsItsTextAndItsToolCallsInOrder() async throws {
+        let (transcript, webView, window) = try await shownPage()
+        defer { window.orderOut(nil) }
+        func blocks() async throws -> String {
+            try await webView.callAsyncJavaScript("""
+                return [...document.querySelector('.reply .body').children].filter(block => !block.hidden)
+                  .map(block => block.className + ':' + (block.className === 'tools' ? block.children.length : block.textContent)).join(' | ')
+                """, contentWorld: .page) as? String ?? ""
+        }
+        var reply = ChatMessage(role: .assistant, text: "I'll look first.\n\nNow the history.\n\nAll done. 🎉")
+        reply.tools = [ToolCall(id: "1", name: "shell", input: #"{"command":"ls"}"#, status: .done, at: 16),
+                       ToolCall(id: "2", name: "shell", input: #"{"command":"git log"}"#, status: .done, at: 34),
+                       ToolCall(id: "3", name: "shell", input: #"{"command":"git status"}"#, status: .done, at: 34)]
+        let (chat, asked) = (UUID(), ChatMessage(role: .user, text: "Look."))
+        func show(_ reply: ChatMessage, live: ChatStore.Live? = nil) {
+            let page = TranscriptPage(Conversation(id: chat, messages: [asked, reply]),
+                                      askAgain: .init(enabled: false, help: ""), name: { $0 })
+            transcript.show(page, reply: live.map { TranscriptMessage(reply, live: $0, asleep: false, name: { $0 }) })
+        }
+        show(reply)
+        let ordered = "markdown:I'll look first. | tools:1 | markdown:Now the history. | tools:2 | markdown:All done. 🎉"
+        #expect(try await settled(blocks) { $0 == ordered } == ordered)
+        // As it streams: a call made shows at once, after what was said before it, and a row the reader opened stays open.
+        var live = ChatStore.Live(asked: .now)
+        live.agent = true
+        var streaming = ChatMessage(role: .assistant, text: "One.")
+        streaming.id = reply.id
+        streaming.tools = [ToolCall(id: "1", name: "shell", input: #"{"command":"ls"}"#, at: 4)]
+        show(streaming, live: live)
+        #expect(try await settled(blocks) { $0 == "markdown:One. | tools:1" } == "markdown:One. | tools:1")
+        _ = try await webView.callAsyncJavaScript("document.querySelector('.reply .tool').open = true", contentWorld: .page)
+        streaming.text = "One.\n\nTwo."
+        streaming.tools?[0].status = .done
+        streaming.tools?[0].output = "a.txt"
+        show(streaming, live: live)
+        #expect(try await settled(blocks) { $0.hasSuffix("markdown:Two.") } == "markdown:One. | tools:1 | markdown:Two.")
+        let open = try await webView.callAsyncJavaScript("const tool = document.querySelector('.reply .tool'); return tool.open + ' ' + tool.className + ' ' + tool.querySelector('pre').textContent",
+                                                         contentWorld: .page) as? String
+        #expect(open == "true tool done a.txt")
+        // A chat an earlier app kept says nothing of where: its calls show over its text.
+        var earlier = ChatMessage(role: .assistant, text: "Everything at once.")
+        earlier.id = reply.id
+        earlier.tools = [ToolCall(id: "1", name: "read", input: #"{"path":"a.txt"}"#, status: .done), ToolCall(id: "2", name: "grep", input: "{}", status: .failed)]
+        show(earlier)
+        #expect(try await settled(blocks) { $0.hasPrefix("tools:2") } == "tools:2 | markdown:Everything at once.")
+    }
+
+    // Baby Blue: a message sent as the agent works shows under the reply until the agent reads it.
+    @Test func aMessageSentAsTheAgentWorksShowsUnderTheReply() async throws {
+        let (transcript, webView, window) = try await shownPage()
+        defer { window.orderOut(nil) }
+        let reply = ChatMessage(role: .assistant, text: "Working on it.")
+        let page = TranscriptPage(Conversation(messages: [ChatMessage(role: .user, text: "Go."), reply]),
+                                  askAgain: .init(enabled: false, help: ""), name: { $0 })
+        var live = ChatStore.Live(asked: .now)
+        live.agent = true
+        live.queued = [ChatMessage(role: .user, text: "Do it <b>differently</b>"),
+                       ChatMessage(role: .user, text: "", attachments: [Splash.Attachment(kind: .document, type: "text/markdown", bytes: 5, name: "a.md")])]
+        transcript.show(page, reply: TranscriptMessage(reply, live: live, asleep: false, name: { $0 }))
+        func queued() async throws -> String {
+            try await webView.callAsyncJavaScript("""
+                const box = document.querySelector('.reply .queued');
+                return box.hidden ? 'hidden' : [...box.children].map(sent => (sent.querySelector('.bubble').hidden ? '' : sent.querySelector('.bubble').textContent)
+                  + ' [' + sent.querySelector('.note').textContent + ']').join(' | ')
+                """, contentWorld: .page) as? String ?? ""
+        }
+        let shown = "Do it <b>differently</b> [Sent · read before its next step] |  [Sent · read before its next step · 1 attachment]"
+        #expect(try await settled(queued) { $0 == shown } == shown)
+        // Read, it is a message of the chat's, and the reply that streams goes on under it.
+        let next = ChatMessage(role: .assistant, text: "Differently, then.")
+        let after = TranscriptPage(Conversation(id: page.id, messages: [ChatMessage(role: .user, text: "Go."), reply, live.queued[0], next]),
+                                   askAgain: .init(enabled: false, help: ""), name: { $0 })
+        live.queued.removeFirst(2)
+        transcript.show(after, reply: TranscriptMessage(next, live: live, asleep: false, name: { $0 }))
+        let roles = try await settled({
+            try await webView.callAsyncJavaScript("return [...document.querySelectorAll('article')].map(article => article.className.split(' ')[0]).join(' ')",
+                                                  contentWorld: .page) as? String ?? ""
+        }) { $0 == "user reply user reply" }
+        #expect(roles == "user reply user reply")
+        #expect(try await settled(queued) { $0 == "hidden" } == "hidden")
+    }
+
     func shownPage() async throws -> (Transcript, WKWebView, NSWindow) {
         try Showcase.requireScripts()
         let transcript = Transcript(runtime: Showcase.runtime, attachments: Showcase.attachments)

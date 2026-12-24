@@ -24,6 +24,11 @@ final class AgentService {
     @ObservationIgnored var instructionsFile: URL?
     /// The login shell's PATH, read once (`LoginPath`); nil until then, or where it gives none.
     @ObservationIgnored private var loginPath: String??
+    /// Where OpenCode is kept as the program the app runs, for a later launch to stop should this
+    /// one end without stopping it; nil where nothing keeps it, as in a test.
+    @ObservationIgnored var record: ChildRecord?
+    /// The process of each OpenCode started, by its port, until it ends.
+    @ObservationIgnored private var launched: [Int: pid_t] = [:]
 
     /// Where OpenCode keeps everything of its own.
     let root: URL
@@ -46,6 +51,25 @@ final class AgentService {
     @ObservationIgnored private var agents: [String: String] = [:]
     @ObservationIgnored private var efforts: [String: String] = [:]
     @ObservationIgnored private var appliedRules: [String: [AgentClient.Rule]] = [:]
+    /// The sessions whose commands run with the user's environment, not OpenCode's own.
+    @ObservationIgnored private var cleaned: Set<String> = []
+    /// The messages sent to each session as its turn runs, which its agent has yet to read.
+    @ObservationIgnored private var steering: [String: Steering] = [:]
+    /// What a session's last turn left to take back as it was stopped, which its next waits for.
+    @ObservationIgnored private var tidying: [String: Task<Void, Never>] = [:]
+    /// How many turns run now.
+    @ObservationIgnored private var working = 0
+
+    /// The messages sent to a session as its turn runs.
+    private struct Steering {
+        /// Those on their way to OpenCode.
+        var sending: [Task<Void, Never>] = []
+        /// Those it has yet to read, by OpenCode's ID of each.
+        var unread: [String: UUID] = [:]
+        /// A question answered no with a message, by the tool call that asked: once the call fails,
+        /// the agent has the message.
+        var declined: [String: UUID] = [:]
+    }
 
     struct Failure: LocalizedError {
         let errorDescription: String?
@@ -95,6 +119,9 @@ final class AgentService {
         configuration.path = loginPath ?? nil
         if let client, running == configuration, phase == .ready { return client }
         if let starting, running == configuration { return try await starting.value }
+        // While a turn runs, OpenCode stays as it is: started again, the turn would end with it.
+        // What changed takes effect as it next starts.
+        if let client, phase == .ready, working > 0 { return client }
         stop()
         running = configuration
         let task = Task { try await start(configuration) }
@@ -137,6 +164,8 @@ final class AgentService {
         }
         self.child = child
         self.port = port
+        launched[port] = child.pid
+        record?.keep(child)
         for _ in 0..<150 {
             if await client.healthy() {
                 guard self.child === child else { throw CancellationError() }
@@ -153,6 +182,7 @@ final class AgentService {
     }
 
     private func exited(_ status: Int32, port: Int) {
+        if let pid = launched.removeValue(forKey: port) { record?.forget(pid) }
         guard self.port == port else { return }
         child = nil
         client = nil
@@ -177,12 +207,13 @@ final class AgentService {
     /// The agent's turn on `history`'s last message, in the session of `conversation`, as the
     /// chat's deltas, with the tool calls and questions it brings (`ChatClient.Delta.update`). A
     /// conversation with no session yet, or one whose answer is asked `again`, gets a new session,
-    /// told of the messages before. Stopping the stream stops the turn. In Auto, what `AutoReview`
-    /// finds safe goes ahead without a question, as long as `auto` says the chat is in Auto still:
-    /// a mode changed as the turn runs gets the questions at once.
+    /// told of the messages before. Stopping the stream stops the turn. In Accept Edits and Auto,
+    /// what `AutoReview` finds safe goes ahead without a question, by the mode `current` says the
+    /// chat is in as each is asked: a mode changed as the turn runs takes effect at once. The turn
+    /// ends once the agent has read every message sent as it ran (`steer`).
     func reply(to conversation: UUID, history: [ChatMessage], with target: ChatTarget, files: URL,
                again: Bool, place: AgentPlace? = nil, mode: ChatMode = .chat,
-               auto: @escaping @MainActor () -> Bool = { true }) async throws -> AsyncThrowingStream<ChatClient.Delta, Error> {
+               current: (@MainActor () -> ChatMode)? = nil) async throws -> AsyncThrowingStream<ChatClient.Delta, Error> {
         guard let question = history.last, question.role == .user else {
             throw Failure(errorDescription: "There is no message to answer.")
         }
@@ -196,6 +227,8 @@ final class AgentService {
         let session: String
         if let kept = sessions[conversation], !again {
             session = kept
+            // What its last turn left behind as it was stopped is gone before this one starts.
+            await tidying.removeValue(forKey: kept)?.value
             // A mode changed since the last turn takes effect now, and so do its project's
             // connectors as they are now.
             if agents[kept] != mode.agent {
@@ -213,7 +246,13 @@ final class AgentService {
             }
         } else {
             let directory = place?.directory ?? workspace
-            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            // The app's own folders are made as they are needed; a folder of the user's that is
+            // gone is said to be, not made again empty for the agent to work in.
+            if place?.own != false { try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
+            var isFolder: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: directory.path(percentEncoded: false), isDirectory: &isFolder), isFolder.boolValue else {
+                throw Failure(errorDescription: "This project’s folder is missing: \((directory.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath). Choose its folder again in the project’s settings.")
+            }
             session = try await client.createSession(directory: directory, title: ChatStore.firstLine(question.text),
                                                      agent: mode.agent, provider: AgentConfiguration.provider,
                                                      model: AgentConfiguration.modelKey,
@@ -234,11 +273,27 @@ final class AgentService {
                 text = Self.instructed(instructions) + text
             }
         }
+        // The commands it runs get the user's environment: OpenCode's own holds its password, and
+        // the keys of the web search and the connectors.
+        if !cleaned.contains(session), let running {
+            try? await client.setEnvironment(session, running.commandEnvironment(base: base))
+            cleaned.insert(session)
+        }
         if text.isEmpty { text = "Read the attached document." }
         let events = client.events()
-        let review = mode == .auto ? AutoReview(folder: place?.directory ?? workspace) : nil
+        let directory = place?.directory ?? workspace
+        var reviews: [AutoReview.Level: AutoReview] = [:]
+        steering[session] = Steering()
+        working += 1
         return AsyncThrowingStream { continuation in
             let task = Task {
+                defer { self.working -= 1 }
+                /// Takes back what the agent never read, as the turn ends without it.
+                @MainActor func withdraw() async {
+                    await self.sent(to: session)
+                    for message in (self.steering[session]?.unread ?? [:]).keys { try? await client.withdraw(session, message: message) }
+                    self.steering[session] = nil
+                }
                 do {
                     var iterator = events.makeAsyncIterator()
                     // The stream is open before the prompt goes, so that none of the turn is missed.
@@ -258,13 +313,38 @@ final class AgentService {
                     // The questions not answered yet, which tools run at once ask together: the
                     // first shows, and the next once it is answered.
                     var asked: [PermissionRequest] = []
+                    // A command that works outside the project's folder is asked about twice, its
+                    // folder and then itself: the first question is about the command, and its
+                    // answer the second's too. A change there is the user's to allow by its folder.
+                    var covering: [String: String] = [:]
+                    var said: [String: AgentClient.Decision] = [:]
+                    var outside: [String: [String]] = [:]
+                    // Each stretch of text and of thinking is a paragraph of its own: a step's, apart
+                    // from what the step before said.
+                    var wrote = false, thought = false, breaks = false, pauses = false
+                    // The turn ended with messages unread: OpenCode starts again on them by itself,
+                    // and the turn goes on. Should it not, they are taken back and the turn ends.
+                    var waiting: Task<Void, Never>?
+                    defer { waiting?.cancel() }
                     while let event = try await iterator.next() {
                         guard event.session == session else { continue }
+                        // A message on its way to OpenCode is known by its ID before what follows says it was read.
+                        await self.sent(to: session)
                         switch event {
-                        case .reasoning(_, let delta): continuation.yield(.init(reasoning: delta))
-                        case .text(_, let delta): continuation.yield(.init(text: delta))
+                        case .reasoningStarted: pauses = thought
+                        case .textStarted: breaks = wrote
+                        case .reasoning(_, let delta):
+                            guard !delta.isEmpty else { break }
+                            continuation.yield(.init(reasoning: (pauses ? "\n\n" : "") + delta))
+                            (thought, pauses) = (true, false)
+                        case .text(_, let delta):
+                            guard !delta.isEmpty else { break }
+                            continuation.yield(.init(text: (breaks ? "\n\n" : "") + delta))
+                            (wrote, breaks) = (true, false)
                         case .toolStarted(_, let id, let name):
                             tools[id] = ToolCall(id: id, name: name)
+                            // What is said after a tool call is said apart from what was said before.
+                            (breaks, pauses) = (wrote, thought)
                             continuation.yield(.init(update: .tool(tools[id]!)))
                         case .toolCalled(_, let id, let input):
                             tools[id, default: ToolCall(id: id, name: "tool")].input = input
@@ -277,17 +357,36 @@ final class AgentService {
                             tools[id, default: ToolCall(id: id, name: "tool")].output = ToolCall.clipped(error)
                             tools[id]!.status = .failed
                             continuation.yield(.init(update: .tool(tools[id]!)))
+                            // Refused with a message, the call fails with it: the agent has read it.
+                            if let message = self.steering[session]?.declined.removeValue(forKey: id) {
+                                continuation.yield(.init(update: .read(message, turn: nil)))
+                                (wrote, thought, breaks, pauses, reasoningTokens) = (false, false, false, false, 0)
+                            }
                         case .permissionAsked(var request):
-                            if let review, auto() {
-                                switch review.verdict(on: request, input: request.tool.flatMap { tools[$0]?.input }) {
+                            let call = request.tool.flatMap { tools[$0] }
+                            if let tool = request.tool, let decision = said[tool], (try? await client.reply(to: request, decision)) != nil { continue }
+                            if let level = (current?() ?? mode).review {
+                                let review = reviews[level] ?? AutoReview(folder: directory, level: level)
+                                reviews[level] = review
+                                switch review.verdict(on: request, tool: call?.name, input: call?.input, allowed: request.tool.flatMap { outside[$0] } ?? []) {
                                 case .allow:
                                     if (try? await client.reply(to: request, .once)) != nil { continue }
                                 case .ask(let why): request.why = why
                                 }
                             }
+                            if request.action == "external_directory", let call, let tool = request.tool {
+                                covering[request.id] = tool
+                                if call.name == "shell" { request.command = Self.command(of: call) }
+                            }
                             asked.append(request)
                             if asked.count == 1 { continuation.yield(.init(update: .permission(request))) }
-                        case .permissionReplied(_, let id):
+                        case .permissionReplied(_, let id, let reply):
+                            // Yes to a folder outside: for a command, yes to the command; for a change, the folder is its to change.
+                            if let tool = covering.removeValue(forKey: id), let decision = AgentClient.Decision(rawValue: reply), decision != .reject,
+                               let request = asked.first(where: { $0.id == id }) {
+                                if request.command != nil { said[tool] = decision }
+                                outside[tool, default: []] += request.resources.map { $0.hasSuffix("/*") ? String($0.dropLast(2)) : $0 }
+                            }
                             let shown = asked.first?.id
                             asked.removeAll { $0.id == id }
                             if asked.first?.id != shown { continuation.yield(.init(update: .permission(asked.first))) }
@@ -296,8 +395,28 @@ final class AgentService {
                         case .stepEnded(_, let tokens, _):
                             reasoningTokens += tokens ?? 0
                             continuation.yield(.init(reasoningTokens: reasoningTokens))
-                        case .finished(_, let error):
+                        case .delivered(_, let message):
+                            guard let read = self.steering[session]?.unread.removeValue(forKey: message) else { break }
+                            waiting?.cancel()
+                            waiting = nil
+                            continuation.yield(.init(update: .read(read, turn: message)))
+                            (wrote, thought, breaks, pauses, reasoningTokens) = (false, false, false, false, 0)
+                        case .started:
+                            waiting?.cancel()
+                            waiting = nil
+                        case .finished(_, let error, let stopped):
                             if let error { throw Failure(errorDescription: error) }
+                            if !stopped, !(self.steering[session]?.unread ?? [:]).isEmpty {
+                                waiting = Task {
+                                    try? await Task.sleep(for: .seconds(10))
+                                    guard !Task.isCancelled else { return }
+                                    await withdraw()
+                                    continuation.finish()
+                                }
+                                continue
+                            }
+                            // Stopped, as by a question answered no: what it never read is the app's to send next.
+                            await withdraw()
                             // How fast the model wrote in the turn, as its status said while it
                             // wrote, the figure Splash's own chat shows of a reply; for a turn too
                             // short to tell, the server's own average.
@@ -313,14 +432,70 @@ final class AgentService {
                     }
                     throw Failure(errorDescription: "OpenCode closed the connection before the reply ended.")
                 } catch {
+                    if !(error is CancellationError) { await withdraw() }
                     continuation.finish(throwing: error)
                 }
             }
             continuation.onTermination = { termination in
                 task.cancel()
-                if case .cancelled = termination { Task { try? await client.interrupt(session) } }
+                guard case .cancelled = termination else { return }
+                // Stopped by the user: the turn, and what the agent has yet to read.
+                Task { @MainActor in
+                    self.tidying[session] = Task {
+                        await self.sent(to: session)
+                        let unread = (self.steering[session]?.unread ?? [:]).keys
+                        self.steering[session] = nil
+                        try? await client.interrupt(session)
+                        for message in unread { try? await client.withdraw(session, message: message) }
+                    }
+                }
             }
         }
+    }
+
+    /// The line a shell call runs, from its input.
+    private static func command(of call: ToolCall) -> String? {
+        let given = try? JSONSerialization.jsonObject(with: Data(call.input.utf8)) as? [String: Any]
+        return given?["command"] as? String
+    }
+
+    /// Returns once every message sent to `session` as its turn runs has reached OpenCode.
+    private func sent(to session: String) async {
+        while let sending = steering[session]?.sending.first {
+            await sending.value
+            steering[session]?.sending.removeAll { $0 == sending }
+        }
+    }
+
+    /// Whether `conversation`'s turn runs, so that a message can reach its agent as it works.
+    func takesMessages(_ conversation: UUID) -> Bool {
+        sessions[conversation].map { steering[$0] != nil } ?? false
+    }
+
+    /// Sends `text`, with `files`, to `conversation`'s agent as its turn runs: it reads it before
+    /// its next step, which the turn's stream tells by `message` (`AgentUpdate.read`). Where it
+    /// can't be sent, `failed` says why.
+    func steer(_ conversation: UUID, message: UUID, text: String, files: [URL], failed: @escaping @MainActor (String) -> Void) {
+        guard let session = sessions[conversation], steering[session] != nil, let client else {
+            return failed("The agent isn’t working now.")
+        }
+        let sending = Task {
+            do {
+                guard let id = try await client.prompt(session, text: text, files: files) else {
+                    throw Failure(errorDescription: "OpenCode didn’t take the message.")
+                }
+                // Its turn may have ended meanwhile: then OpenCode holds a message nothing waits for.
+                if self.steering[session] != nil {
+                    self.steering[session]?.unread[id] = message
+                } else {
+                    try? await client.withdraw(session, message: id)
+                    failed("The reply ended before the message could be read.")
+                }
+            } catch {
+                failed(error.localizedDescription)
+            }
+        }
+        steering[session]?.sending.append(sending)
     }
 
     /// The decoding speed the model's server measures now, tokens a second; nil where it doesn't say.
@@ -370,10 +545,13 @@ final class AgentService {
         return time >= 1.5 && written > 0 ? Double(written) / time : nil
     }
 
-    /// Answers the agent's question `request`.
-    func answer(_ request: PermissionRequest, _ decision: AgentClient.Decision) {
+    /// Answers the agent's question `request`. A no with `text` tells the agent what to do
+    /// instead, and its turn goes on: once the call that asked fails with it, the turn's stream
+    /// says the agent read `message` (`AgentUpdate.read`).
+    func answer(_ request: PermissionRequest, _ decision: AgentClient.Decision, saying text: String? = nil, message: UUID? = nil) {
         guard let client else { return }
-        Task { try? await client.reply(to: request, decision) }
+        if let message, let tool = request.tool { steering[request.session]?.declined[tool] = message }
+        Task { try? await client.reply(to: request, decision, message: text) }
     }
 
     /// The session of `conversation`, if it has one.
@@ -382,8 +560,12 @@ final class AgentService {
     /// The files `conversation`'s session changed, with their diffs: in a git repository alone,
     /// empty elsewhere; nil where it has no session or OpenCode doesn't run. A chat opened before
     /// the first message since the app started has OpenCode started for it, with `target`.
-    func changes(of conversation: UUID, with target: ChatTarget? = nil) async -> [AgentClient.FileChange]? {
+    /// `turns` are the user's messages OpenCode took for the chat's turns, in order, by which
+    /// the changes are those of all of them; with none, or where OpenCode can't say for them all,
+    /// as after the session moved to another folder, those of its last turn.
+    func changes(of conversation: UUID, with target: ChatTarget? = nil, turns: [String] = []) async -> [AgentClient.FileChange]? {
         guard let session = sessions[conversation], let client = try? await running(with: target) else { return nil }
+        if let first = turns.first, let last = turns.last, first != last, let all = try? await client.diff(session, from: first, to: last) { return all }
         return try? await client.diff(session)
     }
 

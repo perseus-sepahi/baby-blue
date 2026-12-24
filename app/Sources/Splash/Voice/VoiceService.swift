@@ -175,8 +175,9 @@ final class VoiceService {
     func toggleDictation(_ update: @escaping (String) -> Void) {
         if let listener, listener.listening {
             Task { [weak self] in
-                let final = await listener.stop()
-                update(final)
+                // Its last words go where the rest went, by the listener's own telling: told again
+                // here, to what the button was given as it stopped, they were written twice.
+                _ = await listener.stop()
                 if self?.listener === listener { self?.listener = nil }
                 self?.unloadLater()
             }
@@ -250,7 +251,12 @@ final class VoiceService {
             speaking: { [weak self] in self?.speaking != nil },
             stopSpeaking: { [weak self] in self?.stop() },
             asking: app.asking,
-            say: { [weak self] text in self?.speaker?.speak(text, as: UUID()) },
+            // Said within the reply being read, where one is: read on its own, it would end that
+            // reading, and the rest of the reply would go unsaid.
+            say: { [weak self] text in
+                guard let self else { return }
+                if let reading = streaming, self.speaker?.speaking == reading.id { self.speaker?.push([text]) } else { self.speaker?.speak(text, as: UUID()) }
+            },
             // Interrupting by voice needs echo cancellation, or Baby Blue would interrupt itself.
             interrupts: { [weak self, weak audio] in (self?.interruptsByVoice ?? true) && (audio?.echoCancelled ?? false) },
             problem: { [weak self] in self?.dictationProblem = $0 })
@@ -281,13 +287,28 @@ final class VoiceService {
     /// Another chat opened: what was read stops, and a conversation ends.
     func chatChanged() {
         stop()
+        // Dictation too: its words go to the open chat's message box, over what that one holds.
+        leftChat()
+    }
+
+    /// The window closed, or the Chat gave way to another part of it: nothing goes on listening
+    /// where nothing on screen says so.
+    func leftChat() {
         if talking { endTalk() }
+        guard let listener, listener.listening else { return }
+        Task { [weak self] in
+            _ = await listener.stop()
+            if self?.listener === listener { self?.listener = nil }
+            self?.unloadLater()
+        }
     }
 
     /// The speaker button under `message`: reads it, or stops it if it is the one being read.
     func toggle(_ id: UUID, text: String) {
         if speaking == id { return stop() }
         whenReady(.englishSpeak) { [weak self] in
+            // The reply that streams is no longer the one read: its words would go on into this reading.
+            self?.streaming = nil
             self?.startSpeaker().speak(text, as: id)
         }
     }
@@ -307,6 +328,7 @@ final class VoiceService {
             guard let self else { return }
             let id = UUID()
             self.sample = (id, voice)
+            self.streaming = nil
             self.startSpeaker().speak(Self.sample(chosen), as: id, voice: voice)
         }
     }
@@ -339,7 +361,8 @@ final class VoiceService {
         guard var reading = streaming, reading.id == id else { return }
         let sentences = reading.text.feed(delta)
         streaming = reading
-        speaker?.push(sentences)
+        // Only into its own reading: another begun meanwhile is not this reply's.
+        if speaker?.speaking == id { speaker?.push(sentences) }
     }
 
     /// The reply ended: what is left of it is read, unless it was stopped, which stops reading.

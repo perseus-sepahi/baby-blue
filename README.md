@@ -17,9 +17,11 @@ Website: [perseus-sepahi.github.io/software/baby-blue](https://perseus-sepahi.gi
 - **Documents**: PDF, Word, RTF, HTML, Markdown, text and code, read as text; small ones go to the
   model whole, long ones it searches.
 - **Code**: work in a folder of yours in four modes. *Ask* asks before each change or command,
-  *Accept Edits* changes files and asks before commands, *Auto* does both on its own inside the
-  folder (below), and *Plan* only reads. A changes panel shows the diffs, and *Undo Last Turn* puts
-  the files back (in a git repository).
+  *Accept Edits* changes files and runs commands that only look, and asks before anything else,
+  *Auto* also runs your project's own tools and scripts (below), and *Plan* only reads. What the
+  agent says and does shows in the order it happened, and you can send it a message while it
+  works. A changes panel shows the diffs, and *Undo Last Turn* puts the files back (in a git
+  repository).
 - **Skills** (folders with a `SKILL.md`) and **connectors** (MCP servers, local commands or
   addresses), for every chat or per project.
 - **Images**, with a model that sees them.
@@ -27,13 +29,36 @@ Website: [perseus-sepahi.github.io/software/baby-blue](https://perseus-sepahi.gi
 - **A working line** under every reply: what the model or agent is doing now, its tokens and its
   speed, so a long turn never looks stalled.
 
+New in 0.11.0:
+
+- **Fewer questions.** In Accept Edits and Auto, a command that only looks runs without asking:
+  `ls`, `cat`, `grep`, `find`, `git status` and their like, piped, looped or with variables,
+  wherever they look, except where keys, passwords and private data are kept. In Auto, Python
+  given in the command runs too when it only reads and prints. A command in a folder outside the
+  project is asked about once, as the command it is. Everything that deletes, goes online, changes
+  something outside the folder or isn't known still asks, and says why.
+- **Say something while it works.** A message sent as the agent works reaches it before its next
+  step, so it can change direction without being stopped. Sent while it asks a question, the
+  message is your answer: no, and what to do instead.
+- **The reply in order.** What the agent says and the commands it runs show in the order they
+  happened, each step's words a paragraph of their own, not all the commands over one block of text.
+- **Safer.** Commands the agent runs no longer get OpenCode's own environment, with its password
+  and your saved keys in it; a connector gets its own secrets and no other's; the model server's
+  key is no longer written to a settings file; and in Accept Edits a change to git's own files or
+  to a `.env` asks, as it does in Auto.
+- **Fixed:** saving a project no longer undoes documents, skills and connectors changed in the same
+  sheet; dictation no longer writes its words twice; the first reply of a new chat is read aloud,
+  and Talk no longer ends after it; OpenCode stops when the app quits, and one left running is
+  stopped at the next launch; the Changes panel lists every turn's changes, not the last turn's
+  alone; the microphone turns off when the window closes; and the app's menus follow the text size.
+
 New in 0.10.1: the window can be made narrow at any zoom. The message box's controls shorten to fit,
 and a code chat's changes fold into a bar over it where there is no room beside it.
 
 New in 0.10.0, **Auto mode**: the model edits files and runs the commands it needs in your folder
 without stopping at each one. Baby Blue checks every action first and still asks before anything
-that deletes files, reaches outside the folder, goes online, touches secrets (`.env`) or git's
-history, runs as administrator, or that it doesn't recognize, and says why. It is a check, not a
+that deletes files, changes something outside the folder, goes online, touches secrets (`.env`) or
+git's history, runs as administrator, or that it doesn't recognize, and says why. It is a check, not a
 sandbox: your project's own scripts and tests run unasked and can do what any program of yours can,
 so use it on projects you trust, in a git repository.
 

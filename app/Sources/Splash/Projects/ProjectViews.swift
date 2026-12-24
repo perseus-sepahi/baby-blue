@@ -379,11 +379,12 @@ struct ProjectEditor: View {
     }
 
     private func save() {
-        if var project {
-            project.name = name
-            project.instructions = instructions
-            project.folder = folder
-            state.projects.update(project)
+        if let project {
+            // A chat's session stays in the folder it began in: in another folder, each of the
+            // project's chats begins again there at its next message, told of the chat so far.
+            if state.projects.edit(project.id, name: name, instructions: instructions, folder: folder) {
+                state.agent.forget(Set(state.chats.conversations.filter { ($0.project ?? Project.generalID) == project.id }.map(\.id)))
+            }
         } else {
             let made = state.projects.create(name: name, instructions: instructions,
                                              folder: folder.map { URL(filePath: $0, directoryHint: .isDirectory) })

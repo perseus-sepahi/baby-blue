@@ -366,7 +366,7 @@ struct Composer: View {
             } else {
             ComposerField(text: $draft.text, chat: state.chats.selection, focusRequests: draft.focusRequests,
                           yields: state.terminalShows, held: held,
-                          placeholder: "Message \(Brand.name)", submit: state.sendDraft, cancel: stop, acceptsImages: images && !held,
+                          placeholder: placeholder, submit: state.sendDraft, cancel: stop, acceptsImages: images && !held,
                           attach: { draft.attach($0, unreadable: $1) }, attachPDFs: { draft.attach(pdfs: $0) },
                           acceptsDocuments: documents && !held, attachDocuments: { draft.attach(documents: $0) },
                           workIn: { state.workIn($0) }, zoom: state.zoom)
@@ -395,22 +395,37 @@ struct Composer: View {
                             .transition(.identity)
                     }
                 }
-                // Baby Blue: dictation, and Talk.
+                // Baby Blue: dictation, and Talk. As the agent works, a message written goes to it,
+                // which reads it before its next step: Send sends it, and Stop stands in Talk's place.
+                let sends = streaming && state.canSendDraft
+                let stops = streaming && !sends
                 DictationButton()
-                TalkButton()
+                if sends {
+                    Button { state.chats.stop() } label: {
+                        Image(systemName: "stop.circle")
+                            .font(.system(size: Zoom.scaled(14)))
+                            .foregroundStyle(.secondary)
+                            .frame(width: Zoom.width(22), height: Zoom.width(22))
+                    }
+                    .keyboardShortcut(".", modifiers: .command)
+                    .help("Stop (⌘.)")
+                    .accessibilityLabel("Stop")
+                } else {
+                    TalkButton()
+                }
                 // Send turns into Stop at once, as a control's title changes, or as the composer moves
                 // with a new chat's first message: on an animation of its own, the button moved
                 // apart from the composer, ahead of it.
-                Button { if streaming { state.chats.stop() } else { state.sendDraft() } } label: {
-                    Image(systemName: streaming ? "stop.fill" : "arrow.up")
-                        .font(.system(size: Zoom.scaled(streaming ? 10 : 13), weight: streaming ? .bold : .semibold))
+                Button { if stops { state.chats.stop() } else { state.sendDraft() } } label: {
+                    Image(systemName: stops ? "stop.fill" : "arrow.up")
+                        .font(.system(size: Zoom.scaled(stops ? 10 : 13), weight: stops ? .bold : .semibold))
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(InkCircle())
                 .disabled(!streaming && !state.canSendDraft)
-                .keyboardShortcut(streaming ? KeyboardShortcut(".", modifiers: .command) : nil)
-                .help(streaming ? "Stop" : help)
-                .accessibilityLabel(streaming ? "Stop" : "Send")
+                .keyboardShortcut(stops ? KeyboardShortcut(".", modifiers: .command) : nil)
+                .help(stops ? "Stop" : sends ? "Send, for it to read before its next step" : help)
+                .accessibilityLabel(stops ? "Stop" : "Send")
             }
             .buttonStyle(.hover)
             // The first control's glyph on the text's edge.
@@ -476,6 +491,13 @@ struct Composer: View {
 
     /// Whether a request is under way that Stop stops here (`ChatStore.answering`).
     private var streaming: Bool { state.chats.answering }
+
+    /// What the message box says while it is empty: as the agent works, that a message reaches it,
+    /// and while it asks, that a message is its answer (Baby Blue).
+    private var placeholder: String {
+        guard state.chats.takesMessages else { return "Message \(Brand.name)" }
+        return state.chats.reply?.live.permission == nil ? "Message \(Brand.name) as it works" : "Say no, and what to do instead"
+    }
 
     private var help: String {
         if !state.server.answers { return "Available once a model is running" }
@@ -892,6 +914,11 @@ private struct ComposerField: NSViewRepresentable {
             view.font = font
             view.typingAttributes[.font] = font
             if let storage = view.textStorage { storage.addAttribute(.font, value: font, range: NSRange(location: 0, length: storage.length)) }
+            view.needsDisplay = true
+        }
+        // What it says while empty changes as the agent starts and stops working (Baby Blue).
+        if view.placeholder != placeholder {
+            view.placeholder = placeholder
             view.needsDisplay = true
         }
         // Only a change made elsewhere, as sending the message clears it, or another chat's

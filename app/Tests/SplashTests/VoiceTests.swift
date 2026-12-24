@@ -727,6 +727,30 @@ struct DictationTests {
         #expect(text == "word word")
     }
 
+    // As the mic button writes: after what the message box held as each press came. Stopped, the
+    // words were written again, after themselves.
+    @Test func dictationStoppedWritesItsWordsOnce() async throws {
+        let (voice, microphone, _, root) = try await service(ready: true, permission: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        var draft = "Note:"
+        func press() {
+            let kept = draft
+            voice.toggleDictation { heard in draft = heard.isEmpty ? kept : kept + " " + heard }
+        }
+        press()
+        try await waitFor(voice.dictating, "listening")
+        microphone.say(2)
+        try await waitFor(draft == "Note: word word", "heard")
+        press()
+        try await waitFor(!voice.dictating && voice.listener == nil, "stopped")
+        #expect(draft == "Note: word word")
+        // The window closed with the microphone on turns it off.
+        press()
+        try await waitFor(voice.dictating, "listening")
+        voice.leftChat()
+        try await waitFor(!voice.dictating && voice.listener == nil, "stopped")
+    }
+
     @Test func theHearingIsOfferedFirstAndARefusedMicrophoneIsSaid() async throws {
         let (voice, _, _, root) = try await service(ready: false, permission: false)
         defer { try? FileManager.default.removeItem(at: root) }

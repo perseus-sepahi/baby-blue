@@ -53,6 +53,8 @@ struct AgentPlace: Equatable, Sendable {
     var documents: [AgentDocument] = []
     /// Its sessions' rules over their agent's: its connectors' tools ask, others' are refused.
     var rules: [AgentClient.Rule] = []
+    /// Whether the app keeps the folder, and makes it where it is missing; one of the user's is theirs to keep.
+    var own = true
 }
 
 /// The projects, one JSON file each in Projects/, General among them, and the one open, whose
@@ -116,6 +118,20 @@ final class ProjectStore {
         write(project)
     }
 
+    /// Sets what a project's editor edits, its name, instructions and folder, on project `id` as
+    /// it is now: its documents, skills and connectors change as the editor shows them, and the
+    /// project the editor opened with knows none of that. Whether its folder changed.
+    @discardableResult
+    func edit(_ id: UUID, name: String, instructions: String, folder: String?) -> Bool {
+        var project = project(id)
+        let moved = project.folder != folder
+        project.name = name
+        project.instructions = instructions
+        project.folder = folder
+        update(project)
+        return moved
+    }
+
     /// Deletes project `id`, never General, and moves the folder Baby Blue kept for it to the Trash; a
     /// folder of the user's stays where it is. Its chats are the caller's to delete.
     func delete(_ id: UUID) {
@@ -137,7 +153,7 @@ final class ProjectStore {
         let documents = (project.documents ?? []).map {
             AgentDocument(name: $0.name, url: documentsFolder(of: project).appending(path: $0.text), tokens: $0.tokens)
         }
-        return AgentPlace(directory: directory, instructions: project.instructions, documents: documents)
+        return AgentPlace(directory: directory, instructions: project.instructions, documents: documents, own: project.folder == nil)
     }
 
     /// Where a project's documents are kept: in the folder Baby Blue keeps for it, inside the folder its

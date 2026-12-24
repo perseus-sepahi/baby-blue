@@ -69,6 +69,8 @@ struct PopupList: View {
         .padding(5)
         .frame(minWidth: 200, alignment: .leading)
         .fixedSize()
+        // A panel of its own, which takes nothing from the window: its items at the text size, as its header and marks are.
+        .font(Zoom.body)
         .background(Self.ground, in: .rect(cornerRadius: 12))
         .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.separator) }
     }

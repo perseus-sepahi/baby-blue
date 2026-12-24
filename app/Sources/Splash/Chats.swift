@@ -130,6 +130,9 @@ final class ChatStore {
         var work: AgentWork?
         /// What the model streamed last.
         var latest: Streamed?
+        /// The messages sent as the agent works, each until it reads it: then it is the chat's,
+        /// where the reply had come to, and the reply goes on after it (Baby Blue).
+        var queued: [ChatMessage] = []
 
         enum Streamed: Equatable { case thinking, writing }
     }
@@ -183,8 +186,9 @@ final class ChatStore {
     @ObservationIgnored var voice: VoiceService?
     /// The open conversation; nil is a new one, kept once the server takes its first message.
     var selection: UUID? {
-        // Another chat opened: what was read stops (Baby Blue).
-        didSet { if selection != oldValue { voice?.chatChanged() } }
+        // Another chat opened: what was read stops (Baby Blue). A new chat that becomes a
+        // conversation as the server takes its first message is the same chat.
+        didSet { if selection != oldValue, !(oldValue == nil && selection == reply?.conversation) { voice?.chatChanged() } }
     }
     private(set) var reply: Reply?
     private var pending: Pending?
@@ -205,6 +209,18 @@ final class ChatStore {
     /// composer holds the message meanwhile, as it was sent, Stop in Send's place. Another chat's
     /// composer holds that chat's own draft.
     var sendingFirstMessage: Bool { pending?.ask == .first && selection == nil }
+
+    /// Whether a message sent now reaches the agent as it works on the open chat's reply, which
+    /// reads it before its next step (Baby Blue): the open chat's request is under way, and the
+    /// server has taken it.
+    var takesMessages: Bool {
+        guard let reply, reply.conversation == selection, pending == nil, reply.live.agent else { return false }
+        return agent?.takesMessages(reply.conversation) == true
+    }
+
+    /// What gives a message sent as the agent worked back to the composer, should the agent never
+    /// read it, by the message.
+    @ObservationIgnored private var returning: [UUID: (Refused) -> Void] = [:]
 
     private let folder: URL
     /// Where the conversations' attachments are kept, a file each (`Attachment.file`).
@@ -356,7 +372,10 @@ final class ChatStore {
     /// gave up of it and why, its chat open again (`stream`).
     func send(_ text: String, attachments: [Attachment], to server: ChatTarget,
               refused: @escaping (Refused) -> Void = { _ in }, shown: @escaping () -> Void = {}) {
-        guard streaming == nil else { return }
+        if streaming != nil {
+            if takesMessages { steer(text, attachments: attachments, to: server, refused: refused, shown: shown) }
+            return
+        }
         let open = current
         var conversation = open ?? Conversation(project: openProject(), mode: newMode == .chat ? nil : newMode)
         if conversation.title.isEmpty { conversation.title = Self.firstLine(text, attachments: attachments) }
@@ -368,6 +387,61 @@ final class ChatStore {
                 refused(Refused(text: "", attachments: [], reason: reason, conversation: nil))
             }
         }
+    }
+
+    /// Sends `text` and `attachments` to the agent as it works on the open chat's reply (Baby
+    /// Blue). The message shows under the reply at once, which `shown` tells, and is the chat's
+    /// once the agent reads it, before its next step (`cut`). While a question waits, the message
+    /// is its answer: no, and what to do instead. One the agent never reads, as the reply is
+    /// stopped or fails first, goes to `refused`, for the composer to hold again; where the reply
+    /// ends otherwise before it is read, it is sent as the chat's next message.
+    private func steer(_ text: String, attachments: [Attachment], to server: ChatTarget,
+                       refused: @escaping (Refused) -> Void, shown: @escaping () -> Void) {
+        guard let reply, let agent else { return }
+        let message = ChatMessage(role: .user, text: text, attachments: attachments.isEmpty ? nil : attachments)
+        reply.live.queued.append(message)
+        returning[message.id] = refused
+        shown()
+        let files = attachments.filter { $0.kind != .image || server.acceptsImages }.map { self.attachments.appending(path: $0.file) }
+        if let request = reply.live.permission, !text.isEmpty {
+            reply.live.permission = nil
+            if files.isEmpty {
+                return agent.answer(request, .reject, saying: text, message: message.id)
+            }
+            // With attachments, the message goes on its own: the answer says that it comes.
+            agent.answer(request, .reject, saying: "The user declined this, and says what to do instead in their next message.")
+        }
+        let (conversation, id) = (reply.conversation, message.id)
+        agent.steer(conversation, message: id, text: text.isEmpty ? "Read the attached document." : text, files: files) { [weak self] reason in
+            self?.giveBack(id, in: conversation, reason: reason)
+        }
+    }
+
+    /// Gives the message `id`, sent as the agent worked and never read, back to the composer, with why.
+    private func giveBack(_ id: UUID, in conversation: UUID, reason: String?) {
+        guard let back = returning.removeValue(forKey: id) else { return }
+        let message = reply?.live.queued.first { $0.id == id }
+        reply?.live.queued.removeAll { $0.id == id }
+        guard let message else { return }
+        back(Refused(text: message.text, attachments: message.attachments ?? [], reason: reason, conversation: conversation))
+    }
+
+    /// Ends `answer` where the agent read `id`, a message sent as it worked: the message follows
+    /// it in its chat, and the answer that goes on after it is returned, the reply's from here.
+    /// An answer that had said nothing yet gives its place to the message.
+    private func cut(_ answer: ChatMessage, at id: UUID, of reply: Reply, model: String) -> ChatMessage? {
+        guard let message = reply.live.queued.first(where: { $0.id == id }),
+              var conversation = conversations.first(where: { $0.id == reply.conversation }),
+              let place = conversation.messages.firstIndex(where: { $0.id == answer.id }) else { return nil }
+        reply.live.queued.removeAll { $0.id == id }
+        returning[id] = nil
+        let next = ChatMessage(role: .assistant, text: "", model: model)
+        if answer.isEmpty { conversation.messages.remove(at: place) } else { conversation.messages[place] = answer }
+        conversation.messages += [message, next]
+        conversation.updated = .now
+        put(conversation)
+        reply.message = next
+        return next
     }
 
     /// A chat's title until the model sums it up (`title`): the first line of its first message,
@@ -424,14 +498,20 @@ final class ChatStore {
     }
 
     /// Takes the last exchange, its message and answer, out of conversation `id`, as undoing its
-    /// turn does (Baby Blue).
-    func dropLastExchange(of id: UUID) {
-        guard streaming == nil, let index = conversations.firstIndex(where: { $0.id == id }) else { return }
+    /// turn does (Baby Blue); false where it can't now, as while a reply streams. An answer in
+    /// parts, a no with a message between them, is one turn of OpenCode's, and goes whole.
+    @discardableResult
+    func dropLastExchange(of id: UUID) -> Bool {
+        guard streaming == nil, let index = conversations.firstIndex(where: { $0.id == id }) else { return false }
         var messages = conversations[index].messages
-        if messages.last?.role == .assistant { messages.removeLast() }
-        if messages.last?.role == .user { messages.removeLast() }
+        let turn = messages.last { $0.role == .assistant }?.turn
+        repeat {
+            if messages.last?.role == .assistant { messages.removeLast() }
+            if messages.last?.role == .user { messages.removeLast() }
+        } while turn != nil && messages.last?.role == .assistant && messages.last?.turn == turn
         conversations[index].messages = messages
         write(conversations[index])
+        return true
     }
 
     /// Answers what the agent asks in the reply under way (Baby Blue).
@@ -483,9 +563,10 @@ final class ChatStore {
         voice?.replyStarted(answer.id)
         let place = agent == nil ? nil : self.place(conversation)
         let (id, sent) = (conversation.id, conversation.mode)
-        let auto: @MainActor () -> Bool = { [weak self] in
+        // The mode the chat is in as each of the agent's questions comes.
+        let mode: @MainActor () -> ChatMode = { [weak self] in
             let now = self?.conversations.first { $0.id == id }
-            return (now == nil ? sent : now?.mode) == .auto
+            return (now == nil ? sent : now?.mode) ?? .chat
         }
         replying = Task { [weak self] in
             var drawn = ContinuousClock.now
@@ -494,7 +575,7 @@ final class ChatStore {
             do {
                 let deltas = if let agent {
                     try await agent.reply(to: conversation.id, history: history, with: server, files: files,
-                                          again: previous != nil, place: place, mode: conversation.mode ?? .chat, auto: auto)
+                                          again: previous != nil, place: place, mode: conversation.mode ?? .chat, current: mode)
                 } else {
                     try await ChatClient.reply(to: history, with: server, files: files)
                 }
@@ -513,8 +594,9 @@ final class ChatStore {
                     // What it streams now, said as it changes, not at each token.
                     let streamed: Live.Streamed? = !delta.text.isEmpty ? .writing : !delta.reasoning.isEmpty ? .thinking : nil
                     if let streamed, reply.live.latest != streamed { reply.live.latest = streamed }
-                    answer.reasoning += delta.reasoning
-                    answer.text += delta.text
+                    // What starts an answer starts at its text: a break before it is one after what came earlier.
+                    answer.reasoning += answer.reasoning.isEmpty ? String(delta.reasoning.drop(while: \.isNewline)) : delta.reasoning
+                    answer.text += answer.text.isEmpty ? String(delta.text.drop(while: \.isNewline)) : delta.text
                     if !delta.text.isEmpty { self?.voice?.replyText(answer.id, delta.text) }
                     answer.tokensPerSecond = delta.tokensPerSecond ?? answer.tokensPerSecond
                     answer.reasoningTokens = delta.reasoningTokens ?? answer.reasoningTokens
@@ -522,9 +604,16 @@ final class ChatStore {
                     // The agent's tool calls and questions show at once.
                     var now = false
                     switch delta.update {
-                    case .tool(let call)?:
+                    case .tool(var call)?:
                         var tools = answer.tools ?? []
-                        if let index = tools.firstIndex(where: { $0.id == call.id }) { tools[index] = call } else { tools.append(call) }
+                        // It stands where the answer's text had come to as it was made.
+                        if let index = tools.firstIndex(where: { $0.id == call.id }) {
+                            call.at = tools[index].at
+                            tools[index] = call
+                        } else {
+                            call.at = answer.text.utf16.count
+                            tools.append(call)
+                        }
                         answer.tools = tools
                         now = true
                     case .permission(let request)?:
@@ -536,6 +625,23 @@ final class ChatStore {
                         reply.live.work = work
                         now = true
                         if case .reading = work.stage { self?.voice?.serverReading = true } else { self?.voice?.serverReading = false }
+                    case .read(let message, let turn)?:
+                        // The agent read a message sent as it worked: the answer so far ends before
+                        // the message, and what it says from here is a new answer, after it.
+                        self?.keep()
+                        if let thinking, answer.thinkingTime == nil, !answer.reasoning.isEmpty { answer.thinkingTime = Date.now.timeIntervalSince(thinking) }
+                        if let next = self?.cut(answer, at: message, of: reply, model: server.model) {
+                            self?.voice?.replyEnded(answer.id, stopped: false)
+                            let earlier = answer.turn
+                            answer = next
+                            // Undone from the message on, where OpenCode holds it as one; else with the turn it is in.
+                            answer.turn = turn ?? earlier
+                            thinking = nil
+                            reply.live.thinking = nil
+                            reply.live.latest = nil
+                            self?.voice?.replyStarted(next.id)
+                        }
+                        now = true
                     case nil: break
                     }
                     // Asked for no limit, a reply runs to the end of the context.
@@ -557,6 +663,19 @@ final class ChatStore {
             if Task.isCancelled { answer.stopped = true }
             self?.voice?.replyEnded(answer.id, stopped: Task.isCancelled || answer.error != nil)
             guard let self else { return }
+            // The messages the agent never read: back to the composer where the reply was stopped
+            // or failed, and the chat's next message otherwise, as after a question answered no.
+            // Sent next only in the chat that is open still: from another, they wait in their chat's message box.
+            let unread = reply.live.queued
+            let resend = !Task.isCancelled && answer.error == nil && pending == nil && selection == conversation.id
+            for message in unread where !resend { giveBack(message.id, in: conversation.id, reason: nil) }
+            defer {
+                if resend, !unread.isEmpty {
+                    let backs = unread.compactMap { self.returning.removeValue(forKey: $0.id) }
+                    self.send(unread.map(\.text).filter { !$0.isEmpty }.joined(separator: "\n\n"), attachments: unread.flatMap { $0.attachments ?? [] },
+                              to: server) { refused in backs.first?(refused) }
+                }
+            }
             self.reply = nil
             if pending != nil {
                 pending = nil

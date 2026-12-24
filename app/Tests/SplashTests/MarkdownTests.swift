@@ -128,6 +128,10 @@ extension TranscriptTests {
             const prose = [box.querySelectorAll('pre.math').length, box.querySelectorAll('em').length]
             markdown.draw(box, "Joe's ($$) and Luigi's ($$$)")
             const tiers = [box.querySelectorAll('.math').length, box.textContent.includes("Joe's ($$) and Luigi's ($$$)") ? 1 : 0]
+            // Two of them in a paragraph hold no formula between them.
+            markdown.draw(box, "Try Joe's ($$) or Luigi's ($$).")
+            tiers[0] += box.querySelectorAll('.math').length
+            tiers[1] += box.textContent.includes("Try Joe's ($$) or Luigi's ($$).") ? 1 : 0
             markdown.draw(box, 'Where $\\rho$ is density and $F = ma$; it costs $5 and $10, US$3, $HOME/$USER and $1,000$.')
             const dollars = [texts('span.math.typeset') === '\\rho|F = ma' ? 1 : 0,
                              box.textContent.includes('it costs $5 and $10, US$3, $HOME/$USER and $1,000$.') ? 1 : 0]
@@ -141,7 +145,7 @@ extension TranscriptTests {
             box.remove()
             return [...whole, ...frames, ...prose, ...tiers, ...dollars, ...broken, kept]
             """#) ?? []
-        #expect(checks == [1, 2, 1, 1, 0, 1, 1, 1, 2, 1, 1, 0, 1, 1, 1, 0, 1, 1], "\(checks)")
+        #expect(checks == [1, 2, 1, 1, 0, 1, 1, 1, 2, 1, 1, 0, 2, 1, 1, 0, 1, 1], "\(checks)")
     }
 
     /// A paragraph of a formula's open marks that never close, as a model caught repeating one

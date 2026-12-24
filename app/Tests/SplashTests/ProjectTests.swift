@@ -46,6 +46,25 @@ struct ProjectTests {
         #expect(again.place(of: nil).directory.lastPathComponent == "General")
     }
 
+    // Saved, the editor changes what it edits and nothing else: what was added as it showed stays.
+    @Test func theEditorSavesOntoTheProjectAsItIsNow() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "projects-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = ProjectStore(folder: folder, defaults: UserDefaults.kept(in: folder))
+        let project = store.create(name: "Pie")
+        // As the editor shows: a skill turned on, a connector used.
+        let connector = UUID()
+        store.setSkill("haiku-writer", true, in: project.id)
+        store.setConnector(connector, true, in: project.id)
+        #expect(!store.edit(project.id, name: "Apple Pie", instructions: "Be brief.", folder: nil))
+        let saved = store.project(project.id)
+        #expect(saved.name == "Apple Pie" && saved.instructions == "Be brief.")
+        #expect(saved.skills == ["haiku-writer"] && saved.connectors == [connector])
+        // A folder chosen says so, for the project's chats to begin again there.
+        #expect(store.edit(project.id, name: "Apple Pie", instructions: "Be brief.", folder: "/tmp/pie"))
+        #expect(store.place(of: project.id).own == false && store.place(of: nil).own)
+    }
+
     @Test func aNewChatJoinsTheOpenProject() async throws {
         let (service, folder) = try OpenCodeAgentTests.service()
         defer { service.stop(); try? FileManager.default.removeItem(at: folder) }

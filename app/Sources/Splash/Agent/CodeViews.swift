@@ -118,7 +118,8 @@ struct ChangesPanel: View {
                 Text(problem).font(Zoom.caption).foregroundStyle(.red)
             }
             Button("Undo Last Turn…") { undoing = true }
-                .disabled(!git || streaming || conversation.messages.last?.turn == nil)
+                // Not while any reply streams: the chat takes no change then, and the files would go back alone.
+                .disabled(!git || state.chats.streaming != nil || conversation.messages.last?.turn == nil)
                 .help(git ? "Undo the last turn’s changes to files, and take it out of the chat" : "Needs a git repository")
         }
         .padding(14)
@@ -128,8 +129,11 @@ struct ChangesPanel: View {
         .confirmationDialog("Undo the last turn?", isPresented: $undoing) {
             Button("Undo Last Turn", role: .destructive) {
                 Task {
-                    do { try await state.undoLastTurn(of: conversation) } catch { problem = error.localizedDescription }
+                    // Said once the changes are read again, which would otherwise take it away.
+                    var failed: String?
+                    do { try await state.undoLastTurn(of: conversation) } catch { failed = error.localizedDescription }
                     await load()
+                    problem = failed
                 }
             }
         } message: {
@@ -138,8 +142,10 @@ struct ChangesPanel: View {
         .confirmationDialog("Track this folder’s changes?", isPresented: $tracking) {
             Button("Make It a Git Repository") {
                 Task {
-                    do { try await state.trackChanges(of: conversation) } catch { problem = error.localizedDescription }
+                    var failed: String?
+                    do { try await state.trackChanges(of: conversation) } catch { failed = error.localizedDescription }
                     await load()
+                    problem = failed
                 }
             }
         } message: {
@@ -156,7 +162,10 @@ struct ChangesPanel: View {
 
     private func load() async {
         problem = nil
-        let found = await state.agent.changes(of: conversation.id, with: state.chatTarget)
+        // Of every turn of the chat, not its last alone.
+        var turns: [String] = []
+        for turn in conversation.messages.compactMap(\.turn) where turns.last != turn { turns.append(turn) }
+        let found = await state.agent.changes(of: conversation.id, with: state.chatTarget, turns: turns)
         guard !Task.isCancelled else { return }
         changes = found ?? []
         known = found != nil || state.agent.session(of: conversation.id) == nil
@@ -290,15 +299,24 @@ extension AppState {
 
     /// A terminal of the drawer in `folder` (Baby Blue).
     func openTerminal(in folder: URL) {
-        drawer.add(TerminalSession(shell: drawer.shell(), environment: runtime.userEnvironment, folder: folder))
+        // A folder moved or gone since: a shell started there would start at the disk's top, under the folder's name.
+        var isFolder: ObjCBool = false
+        let there = FileManager.default.fileExists(atPath: folder.path(percentEncoded: false), isDirectory: &isFolder) && isFolder.boolValue
+        drawer.add(TerminalSession(shell: drawer.shell(), environment: runtime.userEnvironment,
+                                   folder: there ? folder : FileManager.default.homeDirectoryForCurrentUser))
         showDrawer(.terminal)
     }
 
     /// Undoes `conversation`'s last turn: its changes to files and its exchange (Baby Blue).
     func undoLastTurn(of conversation: Conversation) async throws {
         guard let turn = conversation.messages.last?.turn else { return }
+        // The files and the chat go back together, or neither does.
+        guard chats.streaming == nil else { throw AgentService.Failure(errorDescription: "Wait for the reply under way to end.") }
         try await agent.undo(conversation.id, from: turn, with: chatTarget)
         chats.dropLastExchange(of: conversation.id)
+        // With its first turn undone, the session has none of what that turn told it, the project's
+        // instructions and documents: the chat's next message begins another, told all of it again.
+        if chats.conversations.first(where: { $0.id == conversation.id })?.messages.isEmpty == true { agent.forget([conversation.id]) }
     }
 
     /// Makes `conversation`'s folder a git repository (Baby Blue).

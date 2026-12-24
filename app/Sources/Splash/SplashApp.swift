@@ -216,6 +216,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// drafts, and an API key typed into the Keychain.
     func applicationWillTerminate(_ notification: Notification) {
         state.voice.stop()
+        // OpenCode ends with the app, whatever else it had to stop (Baby Blue).
+        state.agent.stop()
         // An update left in Lagoon's bundle starts as Baby Blue's next time.
         Renamed.renameBundle()
         state.draft.save()

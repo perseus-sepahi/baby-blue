@@ -14,6 +14,10 @@ struct ToolCall: Codable, Equatable, Sendable, Identifiable {
     /// What it gave back, cut to `ToolCall.outputLimit`, or why it failed.
     var output: String = ""
     var status: Status = .running
+    /// Where the reply's text had come to as it was made, in UTF-16 units, so that the transcript
+    /// shows it between what was said before it and after; nil in a chat an earlier app kept,
+    /// whose calls show over its text.
+    var at: Int?
 
     static let outputLimit = 4000
 
@@ -32,10 +36,13 @@ struct PermissionRequest: Equatable, Sendable, Identifiable {
     let resources: [String]
     /// The change an edit would make, as a unified diff, where it has one.
     let patch: String?
-    /// Why Auto mode asks instead of answering itself (`AutoReview`); nil in the other modes.
+    /// Why the app asks instead of answering itself (`AutoReview`); nil where it answers nothing.
     var why: String?
     /// The tool call that asks, by its ID.
     var tool: String?
+    /// The command it is about, where the request itself names only the folder outside the
+    /// project's that the command works in: the answer is then the command's too.
+    var command: String?
 }
 
 /// The one change a tool call or a permission brings to a reply.
@@ -47,6 +54,10 @@ enum AgentUpdate: Equatable, Sendable {
     case turn(String)
     /// What the model's server is doing for the turn, as its status says once a second.
     case work(AgentWork)
+    /// The agent read a message sent as it worked (`AgentService.steer`), by the message's ID: what
+    /// it does from here is its answer to that too. With OpenCode's own message for it, by which
+    /// the turn from there on is undone, where it has one.
+    case read(UUID, turn: String?)
 }
 
 /// What the model's server does for an agent's turn, from its `/status`, so that a turn that
@@ -118,19 +129,26 @@ enum AgentEvent: Equatable, Sendable {
     case connected
     case reasoning(session: String, delta: String)
     case text(session: String, delta: String)
+    /// A stretch of thinking or of text begins: a step's own, apart from the step's before.
+    case reasoningStarted(session: String)
+    case textStarted(session: String)
     /// A tool call began; its input comes with `toolCalled`.
     case toolStarted(session: String, id: String, name: String)
     case toolCalled(session: String, id: String, input: String)
     case toolSucceeded(session: String, id: String, output: String)
     case toolFailed(session: String, id: String, error: String)
     case permissionAsked(PermissionRequest)
-    case permissionReplied(session: String, request: String)
+    case permissionReplied(session: String, request: String, reply: String = "")
+    /// A message sent as the agent worked reached it, by OpenCode's ID of it.
+    case delivered(session: String, message: String)
+    /// The agent starts work: a turn, or on a message that came as the turn before ended.
+    case started(session: String)
     /// A form for the user to fill in, which the app doesn't show.
     case formCreated(session: String, form: String)
     /// The tokens a step's thinking took, and all it wrote.
     case stepEnded(session: String, reasoningTokens: Int?, outputTokens: Int? = nil)
-    /// The turn ended: answered, stopped, or failed with `error`.
-    case finished(session: String, error: String?)
+    /// The turn ended: answered, `stopped`, as by a question answered no, or failed with `error`.
+    case finished(session: String, error: String?, stopped: Bool = false)
 
     /// The session it is about; nil for one about none.
     var session: String? {
@@ -138,7 +156,8 @@ enum AgentEvent: Equatable, Sendable {
         case .connected: nil
         case .reasoning(let session, _), .text(let session, _), .toolStarted(let session, _, _),
              .toolCalled(let session, _, _), .toolSucceeded(let session, _, _), .toolFailed(let session, _, _),
-             .permissionReplied(let session, _), .formCreated(let session, _), .stepEnded(let session, _, _), .finished(let session, _):
+             .permissionReplied(let session, _, _), .formCreated(let session, _), .stepEnded(let session, _, _), .finished(let session, _, _),
+             .reasoningStarted(let session), .textStarted(let session), .delivered(let session, _), .started(let session):
             session
         case .permissionAsked(let request): request.session
         }
@@ -159,6 +178,11 @@ enum AgentEvent: Equatable, Sendable {
             return .reasoning(session: session, delta: data["delta"] as? String ?? "")
         case "session.text.delta":
             return .text(session: session, delta: data["delta"] as? String ?? "")
+        case "session.reasoning.started": return .reasoningStarted(session: session)
+        case "session.text.started": return .textStarted(session: session)
+        case "session.inbox.delivered":
+            return .delivered(session: session, message: data["inboxID"] as? String ?? "")
+        case "session.execution.started": return .started(session: session)
         case "session.tool.input.started":
             return .toolStarted(session: session, id: id, name: data["name"] as? String ?? "tool")
         case "session.tool.called":
@@ -175,14 +199,16 @@ enum AgentEvent: Equatable, Sendable {
                                                       patch: patch.isEmpty ? nil : patch,
                                                       tool: (data["source"] as? [String: Any])?["id"] as? String))
         case "permission.replied":
-            return .permissionReplied(session: session, request: data["requestID"] as? String ?? "")
+            return .permissionReplied(session: session, request: data["requestID"] as? String ?? "", reply: data["reply"] as? String ?? "")
         case "session.step.ended":
             let tokens = data["tokens"] as? [String: Any]
             return .stepEnded(session: session, reasoningTokens: tokens?["reasoning"] as? Int,
                               // Output holds the thinking's tokens already (26 = 20 + a tool call's 6, as recorded).
                               outputTokens: tokens?["output"] as? Int)
-        case "session.execution.succeeded", "session.execution.interrupted":
+        case "session.execution.succeeded":
             return .finished(session: session, error: nil)
+        case "session.execution.interrupted":
+            return .finished(session: session, error: nil, stopped: true)
         case "session.execution.failed":
             return .finished(session: session, error: message(of: data["error"]) ?? "The agent ran into a problem.")
         default:
@@ -238,11 +264,12 @@ extension TranscriptMessage.Permission {
         case "edit", "write": "Change files?"
         case "shell": "Run a command?"
         case "read": "Read a file?"
-        case "external_directory": "Work outside the project’s folder?"
+        case "external_directory": request.command == nil ? "Work outside the project’s folder?" : "Run a command outside the project’s folder?"
         default: "Use \(request.action)?"
         }
         title = [question, request.why].compactMap { $0 }.joined(separator: " ")
-        detail = what
+        // A command as its line, which says more than the commands in it, each on its own.
+        detail = request.command ?? what
         patch = request.patch
     }
 }

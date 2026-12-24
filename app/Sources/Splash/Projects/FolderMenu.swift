@@ -69,6 +69,8 @@ extension AppState {
     /// Works in `folder`: the project that uses it opens, or one named after it is made with it. A
     /// new chat that was a Chat becomes Code · Ask, which asks before each change.
     func workIn(_ folder: URL) {
+        // Not while a new chat's first message is being taken (`openProject`).
+        guard !chats.sendingFirstMessage else { return }
         let folder = folder.standardizedFileURL
         let using = projects.projects.first { project in
             project.folder.map { URL(filePath: $0, directoryHint: .isDirectory).standardizedFileURL.path == folder.path } ?? false

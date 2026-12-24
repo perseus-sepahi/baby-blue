@@ -18,7 +18,9 @@ struct CodeModeTests {
             mode.rules.last { ($0.action == action || $0.action == "*") && $0.resource == "*" }?.effect
         }
         #expect(effect(.ask, "edit") == "ask" && effect(.ask, "shell") == "ask" && effect(.ask, "read") == "allow")
-        #expect(effect(.edits, "edit") == "allow" && effect(.edits, "shell") == "ask")
+        // In Accept Edits a change is asked too, of the app, which answers all but those to git's files and files of keys.
+        #expect(effect(.edits, "edit") == "ask" && effect(.edits, "shell") == "ask" && ChatMode.edits.review == .edits)
+        #expect(ChatMode.auto.review == .auto && ChatMode.ask.review == nil && ChatMode.plan.review == nil && ChatMode.chat.review == nil)
         #expect(effect(.plan, "edit") == "deny" && effect(.plan, "shell") == "deny" && effect(.plan, "grep") == "allow")
         #expect(effect(.chat, "edit") == "deny" && effect(.chat, "webfetch") == "ask")
         // The web asks in every mode, and a subagent, under rules of its own, works in none.
@@ -65,14 +67,14 @@ struct CodeModeTests {
 
     /// What a turn in `mode` asked the user, in order, each question allowed once, and the replies
     /// the server took.
-    private static func turn(_ actions: [[String]], mode: ChatMode, auto: @escaping @MainActor () -> Bool = { true })
+    private static func turn(_ actions: [[String]], mode: ChatMode, current: (@MainActor () -> ChatMode)? = nil)
         async throws -> (asked: [PermissionRequest], replies: [String]) {
         let (service, folder) = try OpenCodeAgentTests.service()
         defer { service.stop(); try? FileManager.default.removeItem(at: folder) }
         let place = AgentPlace(directory: folder.appending(path: "project", directoryHint: .isDirectory), instructions: "")
         let text = "ACTIONS:" + String(decoding: try JSONEncoder().encode(actions), as: UTF8.self)
         let deltas = try await service.reply(to: UUID(), history: [ChatMessage(role: .user, text: text)], with: OpenCodeAgentTests.target,
-                                             files: folder, again: false, place: place, mode: mode, auto: auto)
+                                             files: folder, again: false, place: place, mode: mode, current: current)
         var asked: [PermissionRequest] = []
         for try await delta in deltas {
             if case .permission(let request?)? = delta.update {
@@ -101,8 +103,12 @@ struct CodeModeTests {
         #expect(TranscriptMessage.Permission(try #require(asked.first)).title == "Run a command? It deletes files.")
         #expect(Set(replies) == ["per_0", "per_1", "per_2", "per_3", "per_4"])
         // Out of Auto as the turn runs, everything asks.
-        let left = try await Self.turn(actions, mode: .auto, auto: { false })
+        let left = try await Self.turn(actions, mode: .auto, current: { .ask })
         #expect(left.asked.count == 5)
+        // Accept Edits answers the change, and asks plainly about a program.
+        let edits = try await Self.turn(actions, mode: .edits)
+        #expect(edits.asked.map(\.resources) == [["rm -rf build"], ["swift test"], ["https://example.com"], ["/tmp/*"]])
+        #expect(edits.asked.map(\.why) == [AutoReview.Reason.deletes, nil, nil, nil])
     }
 
     // A form nothing here shows is taken back, and the turn goes on.
@@ -218,5 +224,53 @@ struct CodeScreenTests {
         }
         state.chats.answer(.once)
         try await waitFor(state.chats.streaming == nil, "the reply ends", seconds: 20)
+    }
+
+    // As the agent works, the message box sends: the message waits under the reply, the agent reads it
+    // before its next step, and the chat shows what it said and did in the order it came.
+    @Test func aMessageIsSentFromTheMessageBoxAsTheAgentWorks() async throws {
+        let fake = try FakeRuntime("babyblue-steer", launcher: "chat_server")
+        defer { try? FileManager.default.removeItem(at: fake.root) }
+        let repo = fake.root.appending(path: "my-app", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: repo.appending(path: ".git"), withIntermediateDirectories: true)
+        let state = fake.state()
+        defer { state.quit() }
+        let script = try #require(Bundle.module.url(forResource: "opencode_server", withExtension: "py", subdirectory: "Fakes"))
+        let service = AgentService(folder: fake.root, log: fake.root.appending(path: "agent.log"),
+                                   command: [OpenCodeAgentTests.python, script.path(percentEncoded: false)], base: ["PATH": "/usr/bin:/bin"])
+        defer { service.stop() }
+        state.agent = service
+        await state.launch()
+        state.server.start("example/Model", settings: ServeSettings(values: ["--port": String(fake.port)]))
+        try await waitFor(state.server.phase == .ready, "ready")
+        state.section = .chat
+        state.openProject(state.projects.create(name: "My App", folder: repo).id)
+        state.chats.setMode(.auto)
+        #expect(!state.chats.takesMessages)
+        state.draft.text = """
+            STEPS:[{"say":"I'll look at the project first.","tools":[["shell","ls -la"],["shell","git status --short"]]},\
+            {"say":"The tests next, which take a while.","tools":[["shell","swift test"]],"takes":2.5},\
+            {"say":"They pass. One file needs a small change.","tools":[["edit","notes.md"]]},{"say":"All done: the notes are updated."}]
+            """
+        state.sendDraft()
+        try await waitFor(state.chats.takesMessages && state.chats.reply?.message.tools?.count == 3, "the agent works", seconds: 20)
+        // Send is there for a message written, though a reply streams.
+        #expect(!state.canSendDraft)
+        state.draft.text = "Also add today's date to the notes."
+        #expect(state.canSendDraft)
+        state.sendDraft()
+        #expect(state.draft.text.isEmpty && state.chats.reply?.live.queued.map(\.text) == ["Also add today's date to the notes."])
+        await Snapshot.save("code-message-while-working", size: CGSize(width: 1300, height: 780), MainView().environment(state)) { _ in
+            try? await Task.sleep(for: .seconds(0.6))
+        }
+        try await waitFor(state.chats.streaming == nil, "the reply ends", seconds: 30)
+        let messages = try #require(state.chats.current?.messages)
+        #expect(messages.map(\.role) == [.user, .assistant, .user, .assistant])
+        #expect(messages[1].text == "I'll look at the project first.\n\nThe tests next, which take a while.")
+        #expect(messages[1].tools?.map(\.at) == [31, 31, 68] && messages[2].text == "Also add today's date to the notes.")
+        #expect(messages[3].text.hasPrefix("Read: Also add today's date to the notes.\n\nThey pass."))
+        await Snapshot.save("code-in-order", size: CGSize(width: 1300, height: 780), MainView().environment(state)) { _ in
+            try? await Task.sleep(for: .seconds(1))
+        }
     }
 }

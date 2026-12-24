@@ -72,6 +72,14 @@ struct OpenCodeAgentTests {
         let settings = try #require(provider["settings"] as? [String: Any])
         #expect(settings["baseURL"] as? String == "http://127.0.0.1:8123/v1")
         #expect(settings["apiKey"] as? String == "splash-local")
+        // A key the server asks for goes in the environment too, by a name the config gives: no file holds it.
+        let keyed = AgentConfiguration(server: URL(string: "http://127.0.0.1:8123")!, model: "Org/Model", apiKey: "the-key", context: nil, acceptsImages: false)
+        #expect(!String(decoding: keyed.json, as: UTF8.self).contains("the-key"))
+        #expect(String(decoding: keyed.json, as: UTF8.self).contains("{env:BABY_BLUE_MODEL_KEY}"))
+        #expect(keyed.environment(root: URL(filePath: "/tmp/x"), password: "pw", base: [:])["BABY_BLUE_MODEL_KEY"] == "the-key")
+        // What a session's commands get: the user's, and none of that.
+        let commands = keyed.commandEnvironment(base: ["PATH": "/bin", "HOME": "/Users/me", "SECRET_TOKEN": "x", "XDG_CONFIG_HOME": "/x"])
+        #expect(commands == ["PATH": "/bin", "HOME": "/Users/me"])
         let model = try #require((provider["models"] as? [String: Any])?["local"] as? [String: Any])
         #expect(model["modelID"] as? String == "Org/Model")
         #expect((model["limit"] as? [String: Any])?["context"] as? Int == 32768)
@@ -113,7 +121,7 @@ struct OpenCodeAgentTests {
                     asked = request
                     service.answer(request, .once)
                 }
-            case .turn?, .work?, nil: break
+            case .turn?, .work?, .read?, nil: break
             }
         }
         #expect(text == "Here is the answer.")

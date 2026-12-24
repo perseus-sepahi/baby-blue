@@ -1,4 +1,5 @@
-/* Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): tool rows, permission cards and the working line. */
+/* Modified by the Baby Blue fork of Inco AI's Splash (Apache-2.0): tool rows among a reply's text, permission cards,
+   the working line and the messages sent as the agent works. */
 /* The Chat's transcript: its messages in the column of page.css, the user's words as it draws
    them, the model's replies under their line with their actions, messages off the screen, and the
    way back to the latest. */
@@ -91,6 +92,9 @@ main {
 
 /* MARK: Baby Blue: the agent's tools and questions */
 
+/* What a reply says and what the agent did, in the order they came: blocks of text and runs of
+   tool calls, apart as a reply's parts are. */
+.body { display: flex; flex-direction: column; gap: 10px; }
 .tools { display: flex; flex-direction: column; gap: 4px; }
 
 .tool {
@@ -188,4 +192,30 @@ main {
 @media (prefers-reduced-motion: reduce) {
   .working .pulse { animation: none; }
   .reply.speaking.preparing .glyph.speak { animation: none; opacity: .55; }
+}
+
+/* Baby Blue: the messages sent as the agent works, at the column's end as the user's are, fainter
+   until the agent reads each, with a line that says so. */
+.queued {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  padding-left: 80px;
+}
+
+.queued .sent {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.queued .bubble { margin: 0; opacity: .6; }
+
+.queued .note {
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--secondary);
+  user-select: none;
 }

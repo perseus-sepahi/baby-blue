@@ -43,6 +43,8 @@ struct SpeechText {
         guard let first = trimmed.first, !"`~|".contains(first) else { return }
         guard let boundary = pending.ranges(of: /[.!?…؟]["'”’)\]]*\s/).last else { return }
         let prefix = pending[..<boundary.upperBound]
+        // The mark of a numbered item, "1. ", ends no sentence: taken alone, its item would be read as no item.
+        if prefix.trimmingCharacters(in: .whitespaces).wholeMatch(of: /(>\s*)*\d{1,3}[.)]/) != nil { return }
         let opened = prefix.filter { $0 == "[" }.count, closed = prefix.filter { $0 == "]" }.count
         guard prefix.filter({ $0 == "`" }).count.isMultiple(of: 2), opened == closed else { return }
         take(String(prefix))
@@ -188,7 +190,10 @@ struct SpeechText {
             let tex = String(match.output.2)
             return String(match.output.1) + (tex.allSatisfy { $0.isNumber || ".,".contains($0) } ? "$\(tex)$" : Self.spoken(math: tex))
         }
-        text = text.replacing(/<[^>]+>/, with: "")                                        // HTML
+        // HTML's tags go; what only looks like one stays as its words: "<your name>", and "x < 10 and y > 5" whole.
+        text = text.replacing(/<\/?([A-Za-z][A-Za-z0-9-]*)((?:\s[^<>]*)?)\/?>/) { match in
+            Self.tags.contains(match.output.1.lowercased()) ? "" : "\(match.output.1)\(match.output.2)"
+        }
         text = text.replacing(/(\*\*|__|\*|~~)/, with: "")                               // emphasis
         // _emphasis_, not snake_case.
         text = text.replacing(/(^|\s)_(\S)/) { "\($0.output.1)\($0.output.2)" }
@@ -200,6 +205,12 @@ struct SpeechText {
         text = text.replacing(/\s([.,;:!?…؟])/) { String($0.output.1) }
         return text.trimmingCharacters(in: .whitespaces)
     }
+
+    /// HTML's tags a reply may hold, which say nothing.
+    private static let tags: Set<String> = [
+        "a", "b", "i", "u", "s", "em", "strong", "br", "p", "div", "span", "code", "pre", "ul", "ol", "li", "h1", "h2", "h3", "h4", "h5", "h6",
+        "table", "thead", "tbody", "tr", "td", "th", "sup", "sub", "img", "hr", "blockquote", "details", "summary", "kbd", "mark", "small", "del", "ins",
+    ]
 
     /// Names for TeX's commands, said in place of them; a command without one is said by its name,
     /// as Greek letters are ("\\rho", "rho").
@@ -216,14 +227,22 @@ struct SpeechText {
     /// TeX said in words, where it is short: "F = ma", "F equals m a"; else "an equation".
     static func spoken(math tex: String) -> String {
         var text = tex
-        text = text.replacing(/\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}/) { " \($0.output.1) over \($0.output.2) " }
-        text = text.replacing(/\\sqrt\{([^{}]*)\}/) { " the square root of \($0.output.1) " }
+        // The words put in its place, each kept as a mark until the letters of its variables are
+        // taken apart: "to the power of" is no t, o, t, h, e.
+        var phrases: [String] = []
+        func phrase(_ words: String) -> String {
+            phrases.append(words)
+            return " \u{E000}\(phrases.count - 1)\u{E001} "
+        }
+        text = text.replacing(/\\[dt]?frac\{([^{}]*)\}\{([^{}]*)\}/) { " \($0.output.1)\(phrase("over"))\($0.output.2) " }
+        text = text.replacing(/\\sqrt\{([^{}]*)\}/) { "\(phrase("the square root of"))\($0.output.1) " }
         // Fonts, sizes and spaces say nothing; a word in \text is said as it is.
         text = text.replacing(/\\(mathbf|mathrm|mathit|mathcal|mathbb|mathsf|boldsymbol|bm|text|textrm|textbf|operatorname|vec|hat|bar|tilde|dot|overline|left|right|big|Big|bigg|Bigg|displaystyle)(?![A-Za-z])/, with: " ")
         text = text.replacing(/\\[,;:! ]|~/, with: " ")
-        text = text.replacing(/\^\{?2\}?(?![\d])/, with: " squared ")
-        text = text.replacing(/\^\{?3\}?(?![\d])/, with: " cubed ")
-        text = text.replacing(/\^\{([^{}]*)\}|\^(\S)/) { " to the power of \($0.output.1 ?? $0.output.2 ?? "") " }
+        // ^2 and ^{2}, not the 2 that begins ^{2n}.
+        text = text.replacing(/\^(?:\{2\}|2(?![\d]))/) { _ in phrase("squared") }
+        text = text.replacing(/\^(?:\{3\}|3(?![\d]))/) { _ in phrase("cubed") }
+        text = text.replacing(/\^\{([^{}]*)\}|\^(\S)/) { "\(phrase("to the power of"))\($0.output.1 ?? $0.output.2 ?? "") " }
         text = text.replacing(/_\{([^{}]*)\}|_(\S)/) { " \($0.output.1 ?? $0.output.2 ?? "") " }
         // Letters side by side are each a variable, "ma" is m times a; words of four or more stay.
         let functions: Set<String> = ["sin", "cos", "tan", "log", "ln", "exp", "max", "min", "lim", "det", "mod", "gcd", "abs"]
@@ -239,6 +258,7 @@ struct SpeechText {
         text = text.replacing(/[-−]/, with: " minus ")
         text = text.replacing(/</, with: " is less than ")
         text = text.replacing(/>/, with: " is greater than ")
+        for (index, words) in phrases.enumerated() { text = text.replacingOccurrences(of: "\u{E000}\(index)\u{E001}", with: words) }
         text = text.replacing(/\s+/, with: " ").trimmingCharacters(in: .whitespaces)
         if text.isEmpty { return "" }
         return text.contains("\\") || text.count > 60 ? "an equation" : text

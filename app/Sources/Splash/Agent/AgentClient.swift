@@ -52,14 +52,26 @@ struct AgentClient: Sendable {
         return id
     }
 
-    /// Sends `text` to `session`, with `files` as file: URLs, which starts the agent's turn; returns
-    /// the ID of the user's message it made, where it says.
+    /// Sends `text` to `session`, with `files` as file: URLs, which starts the agent's turn, or,
+    /// while a turn runs, reaches the agent before its next step; returns the ID of the user's
+    /// message it made, where it says.
     @discardableResult
     func prompt(_ session: String, text: String, files: [URL] = []) async throws -> String? {
-        var body: [String: Any] = ["text": text]
+        var body: [String: Any] = ["text": text, "delivery": "steer"]
         if !files.isEmpty { body["files"] = files.map { ["uri": $0.absoluteString, "name": $0.lastPathComponent] } }
         let reply = try await send("POST", "/api/session/\(session)/prompt", body)
         return (reply["data"] as? [String: Any])?["id"] as? String
+    }
+
+    /// Takes back a message `session`'s agent has yet to read, by OpenCode's ID of it.
+    func withdraw(_ session: String, message: String) async throws {
+        _ = try await data(request("DELETE", "/api/session/\(session)/inbox/\(message)", nil))
+    }
+
+    /// Sets what the commands `session` runs find in their environment, and nothing else: not what
+    /// OpenCode itself runs with, its password and the user's keys among it.
+    func setEnvironment(_ session: String, _ variables: [String: String]) async throws {
+        _ = try await data(request("PUT", "/api/session/\(session)/environment", ["variables": variables]))
     }
 
     /// Sets the rules of `session`, over its agent's.
@@ -71,10 +83,8 @@ struct AgentClient: Sendable {
     /// The connectors (MCP servers) OpenCode knows in `directory`, by name, with how each is:
     /// connected, failed and why, or another state.
     func connectors(in directory: URL) async throws -> [String: String] {
-        var components = URLComponents(url: url.appending(path: "/api/mcp"), resolvingAgainstBaseURL: false)!
-        components.queryItems = [URLQueryItem(name: "location[directory]", value: directory.path(percentEncoded: false))]
         var request = request("GET", "", nil)
-        request.url = components.url
+        request.url = address("/api/mcp", in: directory)
         let (data, _) = try await data(request)
         let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         var states: [String: String] = [:]
@@ -118,10 +128,8 @@ struct AgentClient: Sendable {
 
     /// Makes `directory` a git repository, so that OpenCode can show and undo its changes.
     func initGit(_ directory: URL) async throws {
-        var components = URLComponents(url: url.appending(path: "/api/vcs/init"), resolvingAgainstBaseURL: false)!
-        components.queryItems = [URLQueryItem(name: "location[directory]", value: directory.path(percentEncoded: false))]
         var request = request("POST", "", nil)
-        request.url = components.url
+        request.url = address("/api/vcs/init", in: directory)
         _ = try await data(request)
     }
 
@@ -132,15 +140,34 @@ struct AgentClient: Sendable {
 
     enum Decision: String, Sendable { case once, always, reject }
 
-    func reply(to request: PermissionRequest, _ decision: Decision) async throws {
-        _ = try await send("POST", "/api/session/\(request.session)/permission/\(request.id)/reply",
-                           ["decision": decision.rawValue])
+    /// Answers `request`. A no with a `message` tells the agent what to do instead, and its turn
+    /// goes on; with none, it stops.
+    func reply(to request: PermissionRequest, _ decision: Decision, message: String? = nil) async throws {
+        var body = ["decision": decision.rawValue]
+        body["message"] = message
+        _ = try await send("POST", "/api/session/\(request.session)/permission/\(request.id)/reply", body)
     }
 
-    func diff(_ session: String) async throws -> [FileChange] {
-        let (data, _) = try await data(request("GET", "/api/session/\(session)/diff", nil))
+    /// The files `session` changed, with their diffs: in its last turn, or in the turns of the
+    /// user's messages `from` through `to`, by OpenCode's IDs of them.
+    func diff(_ session: String, from: String? = nil, to: String? = nil) async throws -> [FileChange] {
+        var components = URLComponents(url: url.appending(path: "/api/session/\(session)/diff"), resolvingAgainstBaseURL: false)!
+        let range = [("from", from), ("to", to)].compactMap { name, value in value.map { URLQueryItem(name: name, value: $0) } }
+        if !range.isEmpty { components.queryItems = range }
+        var request = request("GET", "", nil)
+        request.url = components.url
+        let (data, _) = try await data(request)
         struct Reply: Decodable { let data: [FileChange] }
         return (try? JSONDecoder().decode(Reply.self, from: data))?.data ?? []
+    }
+
+    /// The address of `path` for what OpenCode does in `directory`. A plus sign in the folder's
+    /// name goes as its code: as itself, OpenCode reads it as a space.
+    private func address(_ path: String, in directory: URL) -> URL? {
+        var components = URLComponents(url: url.appending(path: path), resolvingAgainstBaseURL: false)!
+        components.queryItems = [URLQueryItem(name: "location[directory]", value: directory.path(percentEncoded: false))]
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        return components.url
     }
 
     /// Whether the server answers, with this password.
