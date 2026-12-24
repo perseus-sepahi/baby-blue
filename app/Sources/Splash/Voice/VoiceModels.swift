@@ -129,13 +129,21 @@ final class VoiceModels {
         do {
             try await task.value
             states[pack] = .ready
-        } catch is CancellationError {
-            states[pack] = .missing
-            throw CancellationError()
         } catch {
+            // Cancelled is no failure: the system's download says so in its own words (URLError),
+            // which showed in red as if it had gone wrong.
+            if task.isCancelled || Self.isCancellation(error) {
+                states[pack] = .missing
+                throw CancellationError()
+            }
             states[pack] = .failed(error.localizedDescription)
             throw error
         }
+    }
+
+    /// Whether `error` is a download stopped on purpose, as Swift or the system's download says it.
+    nonisolated static func isCancellation(_ error: any Error) -> Bool {
+        error is CancellationError || (error as? URLError)?.code == .cancelled || (error as NSError).code == NSURLErrorCancelled && (error as NSError).domain == NSURLErrorDomain
     }
 
     /// Stops `pack`'s download; what it fetched stays, for the next to go on from.

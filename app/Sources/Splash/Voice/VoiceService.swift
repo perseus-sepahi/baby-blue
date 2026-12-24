@@ -266,6 +266,16 @@ final class VoiceService {
             try talk.start()
             talkAudio = audio
             talkEchoCancelled = audio.echoCancelled
+            // The microphone or the speakers changed: Talk goes on with them, or ends saying why.
+            audio.rerouted = { [weak self, weak audio] error in
+                guard let self, let audio, talkAudio === audio else { return }
+                if let error {
+                    endTalk()
+                    dictationProblem = "Talk ended: the microphone or the speakers changed, and \(Brand.name) couldn't use them. \(error.localizedDescription)"
+                } else {
+                    talkEchoCancelled = audio.echoCancelled
+                }
+            }
             self.talk = talk
             listenForEscape()
         } catch {
@@ -458,15 +468,21 @@ final class VoiceService {
         guard keys == nil else { return }
         keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard event.keyCode == 53, let self else { return event }
-            // Esc ends a conversation, or else stops what is read.
-            if self.talking {
-                self.endTalk()
-                return nil
-            }
-            guard self.speaking != nil else { return event }
-            self.stop()
-            return nil
+            return self.escape() ? nil : event
         }
+    }
+
+    /// Esc: stops what is read; in a conversation with nothing read, ends it. Whether it did
+    /// either: otherwise the key goes where it would. In Talk the voice stops first and the
+    /// conversation goes on, as its bar says: where speaking can't interrupt, Esc is what can.
+    func escape() -> Bool {
+        if speaking != nil {
+            stop()
+            return true
+        }
+        guard talking else { return false }
+        endTalk()
+        return true
     }
 }
 

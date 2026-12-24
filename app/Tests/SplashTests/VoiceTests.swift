@@ -777,6 +777,7 @@ struct FakeDetector: SpeechDetector {
 @MainActor
 final class FakeTalkAudio: TalkSound {
     var echoCancelled = true
+    var rerouted: (((any Error)?) -> Void)?
     private(set) var samples: HeardSamples?
     private(set) var ended = false
     var queued = 0
@@ -920,6 +921,83 @@ struct TalkServiceTests {
         #expect(voice.speaking == reply)
         voice.toggleTalk(app)
         #expect(!voice.talking && audio.ended && voice.speaking == nil)
+    }
+}
+
+extension TalkServiceTests {
+    /// A voice service with every pack here, in a conversation on `audio`.
+    static func talking(on audio: FakeTalkAudio, root: URL) async throws -> VoiceService {
+        let fake = try VoiceModelsTests.manifest(["kokoro/g2p_vocab.json": Data("{}".utf8)], source: root.appending(path: "source"))
+        let pack = fake.packs["english-speak"]!
+        let models = VoiceModels(folder: root.appending(path: "Voice"),
+                                 manifest: VoiceManifest(version: 1, packs: ["english-speak": pack, "english-hear": pack, "talk": pack]))
+        for each in [VoicePack.englishSpeak, .englishHear, .talk] { try await models.download(each) }
+        let voice = VoiceService(folder: models.folder, defaults: UserDefaults(suiteName: "babyblue-voice-\(UUID().uuidString)")!,
+                                 models: models, synthesizer: { _ in FakeSynthesizer() }, output: { FakeOutput() },
+                                 hearer: { _ in FakeHearer() }, permission: { true }, detector: { _ in FakeDetector() },
+                                 talkAudio: { audio })
+        voice.toggleTalk(VoiceService.TalkApp(send: { _ in true }, replying: { false }, asking: { nil }))
+        try await waitFor(voice.talking, "talking")
+        return voice
+    }
+
+    // Esc does what the bar says: Baby Blue's voice stops and the conversation goes on; with nothing read, it ends.
+    @Test func escStopsTheVoiceFirstAndThenEndsTheConversation() async throws {
+        let root = VoiceModelsTests.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let audio = FakeTalkAudio()
+        let voice = try await Self.talking(on: audio, root: root)
+        voice.replyStarted(UUID())
+        #expect(voice.speaking != nil)
+        #expect(voice.escape())
+        #expect(voice.speaking == nil && voice.talking && !audio.ended)
+        #expect(voice.escape())
+        #expect(!voice.talking && audio.ended)
+        // With nothing read and no conversation, the key is not Baby Blue's.
+        #expect(!voice.escape())
+    }
+
+    // Headphones plugged in mid-conversation: Talk goes on with what its sound found, or ends saying why.
+    @Test func aChangeOfDevicesGoesOnOrEndsSayingWhy() async throws {
+        let root = VoiceModelsTests.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let audio = FakeTalkAudio()
+        let voice = try await Self.talking(on: audio, root: root)
+        #expect(voice.talkEchoCancelled)
+        audio.echoCancelled = false
+        audio.rerouted?(nil)
+        #expect(voice.talking && !voice.talkEchoCancelled && voice.dictationProblem == nil)
+        audio.rerouted?(Microphone.Failure(errorDescription: "Baby Blue can't find a microphone."))
+        #expect(!voice.talking && audio.ended)
+        #expect(voice.dictationProblem?.contains("can't find a microphone") == true)
+    }
+
+    @Test func aDownloadStoppedOnPurposeIsNoFailure() {
+        #expect(VoiceModels.isCancellation(CancellationError()))
+        #expect(VoiceModels.isCancellation(URLError(.cancelled)))
+        #expect(VoiceModels.isCancellation(NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled)))
+        #expect(!VoiceModels.isCancellation(URLError(.notConnectedToInternet)))
+    }
+
+    // What is said in Talk goes as its own message: a draft typed before stays in the message box.
+    @Test func whatIsSaidLeavesATypedDraftAlone() async throws {
+        let fake = try FakeRuntime("babyblue-talk-draft", launcher: "chat_server")
+        defer { try? FileManager.default.removeItem(at: fake.root) }
+        let state = fake.state()
+        defer { state.quit() }
+        await state.launch()
+        // No model runs yet: nothing goes, and the draft is as it was.
+        state.draft.text = "half a thought"
+        #expect(!state.sendSpoken("Hello there"))
+        #expect(state.draft.text == "half a thought")
+        state.server.start("example/Model", settings: ServeSettings(values: ["--port": String(fake.port)]))
+        try await waitFor(state.server.phase == .ready, "ready")
+        state.section = .chat
+        #expect(state.sendSpoken("Hello there"))
+        #expect(state.draft.text == "half a thought")
+        try await waitFor(state.chats.streaming == nil && state.chats.current?.messages.count == 2, "the reply ends", seconds: 30)
+        #expect(state.chats.current?.messages.first?.text == "Hello there")
+        #expect(state.draft.text == "half a thought")
     }
 }
 

@@ -717,15 +717,23 @@ final class AppState {
     /// messages.
     func toggleTalk() {
         voice.toggleTalk(VoiceService.TalkApp(
-            send: { [weak self] text in
-                guard let self else { return false }
-                draft.text = text
-                guard canSendDraft else { return false }
-                sendDraft()
-                return true
-            },
+            send: { [weak self] text in self?.sendSpoken(text) ?? false },
             replying: { [weak self] in self?.chats.reply != nil },
             asking: { [weak self] in self?.chats.reply?.live.permission?.id }))
+    }
+
+    /// Sends what was said in Talk as a message of its own; false where it can't go now. What was
+    /// typed into the message box before stays there: it used to be replaced by what was said.
+    func sendSpoken(_ text: String) -> Bool {
+        guard let target, server.answers, chats.streaming == nil else { return false }
+        let chat = chats.selection
+        chats.send(text, attachments: [], to: target) { [weak self] _ in
+            self?.voice.dictationProblem = "\(Brand.name) couldn't send what you said."
+        } shown: { [weak self] in
+            guard let self else { return }
+            draft.move(from: chat, to: chats.selection)
+        }
+        return true
     }
 
     /// Asks the running model again for the open conversation's last answer.

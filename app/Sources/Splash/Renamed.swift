@@ -1,4 +1,5 @@
 // Added by the Baby Blue fork of Inco AI's Splash (Apache-2.0); see NOTICE.
+import AppKit
 import Foundation
 import Security
 
@@ -13,7 +14,10 @@ enum Renamed {
     static let oldName = "Lagoon"
 
     /// Takes over Lagoon's data, as the app does as it starts.
-    static func takeOver() {
+    static func takeOver(othersRunning: Bool = Renamed.othersRunning) {
+        // Not from under a copy that still runs, Lagoon itself among them (the bundle ID is the
+        // same): it writes there. The launch after it has quit takes over.
+        guard !othersRunning else { return }
         let manager = FileManager.default
         if move(manager, URL.applicationSupportDirectory, from: oldName, to: Brand.folder) {
             // The agent's sessions ran in folders under the old path, which OpenCode keeps: a chat
@@ -25,6 +29,12 @@ enum Renamed {
         }
         _ = move(manager, URL.libraryDirectory.appending(path: "Logs"), from: oldName, to: Brand.folder)
         moveKeychain(from: oldName, to: Brand.keychainService)
+    }
+
+    /// Whether another copy of the app runs, under either name.
+    static var othersRunning: Bool {
+        guard let id = Bundle.main.bundleIdentifier else { return false }
+        return NSRunningApplication.runningApplications(withBundleIdentifier: id).contains { $0 != .current }
     }
 
     /// Moves `parent/from` to `parent/to` where only the first is there; whether it did.

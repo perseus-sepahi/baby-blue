@@ -51,6 +51,9 @@ protocol TalkSound: SoundInput, AudioOutput {
     /// Whether Baby Blue's own voice is taken out of what the microphone hears: without it, Talk
     /// listens only while Baby Blue is quiet.
     var echoCancelled: Bool { get }
+    /// Told when the Mac's microphone or speakers changed under a conversation: with nil once
+    /// Talk's sound runs on the new ones (`echoCancelled` may differ), or with why it couldn't.
+    var rerouted: (((any Error)?) -> Void)? { get set }
 }
 
 /// What Baby Blue notes of its voice's audio, for a problem to be told from afar:
@@ -104,12 +107,19 @@ final class TalkAudio: TalkSound {
     /// microphone unready, until one of them changes.
     nonisolated static let failedKey = "voice.echoCancellationFailed"
     private let defaults: UserDefaults
-    private let setup: String
+    /// The setup a test names; nil for the Mac's own, read each time: the microphone can change.
+    private let fixedSetup: String?
+    private var setup: String { fixedSetup ?? Self.setup() }
+    var rerouted: (((any Error)?) -> Void)?
+    /// Where what is heard goes, while Talk runs.
+    private var samples: HeardSamples?
+    private var watch: (any NSObjectProtocol)?
+    private var restarting = false
 
-    init(sampleRate: Double = 24_000, defaults: UserDefaults = .standard, setup: String = TalkAudio.setup()) {
+    init(sampleRate: Double = 24_000, defaults: UserDefaults = .standard, setup: String? = nil) {
         format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1)!
         self.defaults = defaults
-        self.setup = setup
+        fixedSetup = setup
     }
 
     /// The microphone, macOS and Baby Blue Talk runs with now.
@@ -124,6 +134,38 @@ final class TalkAudio: TalkSound {
     var triesEchoCancellation: Bool { defaults.string(forKey: Self.failedKey) != setup }
 
     func start(into samples: HeardSamples) throws {
+        try begin(into: samples)
+        self.samples = samples
+        // Headphones plugged in or taken out, another microphone chosen: the engine stops itself
+        // and says so, and Talk would hear nothing more without a word.
+        watch = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] note in
+            guard let changed = note.object as AnyObject? else { return }
+            let id = ObjectIdentifier(changed)
+            Task { @MainActor in self?.devicesChanged(under: id) }
+        }
+    }
+
+    /// Starts Talk's sound again on the Mac's devices as they are now, where `engine` is the one
+    /// that stopped for their change. Voice processing coming on says the same of an engine that
+    /// goes on running: that is no change of devices.
+    private func devicesChanged(under engine: ObjectIdentifier) {
+        guard let samples, !restarting, engine == ObjectIdentifier(self.engine), !self.engine.isRunning else { return }
+        restarting = true
+        defer { restarting = false }
+        VoiceLog.write("Talk: the microphone or the speakers changed; starting again on them")
+        stopPlayback()
+        player = nil
+        tearDown()
+        do {
+            try begin(into: samples)
+            rerouted?(nil)
+        } catch {
+            VoiceLog.write("Talk: didn't start again: \(VoiceLog.describe(error))")
+            rerouted?(error)
+        }
+    }
+
+    private func begin(into samples: HeardSamples) throws {
         if triesEchoCancellation {
             for wired in [true, false] {
                 do {
@@ -156,8 +198,9 @@ final class TalkAudio: TalkSound {
             }
         }
         let player = SpeechPlayer(sampleRate: format.sampleRate)
-        player.heard = { [weak self] in
-            guard let self else { return }
+        // Weakly: the player keeps this closure, and would keep itself.
+        player.heard = { [weak self, weak player] in
+            guard let self, let player else { return }
             self.queued = player.queued
             self.heard()
         }
@@ -245,6 +288,9 @@ final class TalkAudio: TalkSound {
 
     /// Ends Talk's engine: the voice and the microphone.
     func stop() {
+        if let watch { NotificationCenter.default.removeObserver(watch) }
+        watch = nil
+        samples = nil
         stopPlayback()
         player = nil
         engine.inputNode.removeTap(onBus: 0)

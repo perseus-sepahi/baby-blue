@@ -68,12 +68,35 @@ protocol SoundInput: AnyObject {
 @MainActor
 final class Microphone: SoundInput {
     private let engine = AVAudioEngine()
+    private var samples: HeardSamples?
+    private var watch: (any NSObjectProtocol)?
 
     struct Failure: LocalizedError {
         let errorDescription: String?
     }
 
     func start(into samples: HeardSamples) throws {
+        try begin(into: samples)
+        self.samples = samples
+        // Another microphone, or headphones plugged in: the engine stops itself and says so. It
+        // starts again on the one there now, so that dictation doesn't go deaf without a word.
+        watch = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.devicesChanged() }
+        }
+    }
+
+    private func devicesChanged() {
+        guard let samples, !engine.isRunning else { return }
+        engine.inputNode.removeTap(onBus: 0)
+        do {
+            try begin(into: samples)
+            VoiceLog.write("Dictation: the microphone changed; listening on the one there now")
+        } catch {
+            VoiceLog.write("Dictation: the microphone changed and didn't start again: \(VoiceLog.describe(error))")
+        }
+    }
+
+    private func begin(into samples: HeardSamples) throws {
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw Failure(errorDescription: "Baby Blue can't find a microphone.") }
@@ -88,6 +111,9 @@ final class Microphone: SoundInput {
     }
 
     func stop() {
+        if let watch { NotificationCenter.default.removeObserver(watch) }
+        watch = nil
+        samples = nil
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
     }

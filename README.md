@@ -29,6 +29,11 @@ Website: [perseus-sepahi.github.io/software/baby-blue](https://perseus-sepahi.gi
 - **A working line** under every reply: what the model or agent is doing now, its tokens and its
   speed, so a long turn never looks stalled.
 
+New in 0.11.1, for voice: what you say in Talk no longer replaces a message you had typed; Talk
+and dictation go on when you plug in headphones or change microphone; Esc stops Baby Blue's voice
+first and ends the conversation only when it is quiet; and a voice download you cancel no longer
+shows as failed.
+
 New in 0.11.0:
 
 - **Fewer questions.** In Accept Edits and Auto, a command that only looks runs without asking:

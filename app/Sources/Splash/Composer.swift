@@ -279,6 +279,15 @@ final class Draft {
         drafts[nil] = draft
     }
 
+    /// Moves `chat`'s draft to `new`, the conversation a message said aloud began in its place
+    /// (`AppState.sendSpoken`): what was typed stays in the message box in view. A draft `new`
+    /// holds already is kept, and `chat` its own.
+    func move(from chat: UUID?, to new: UUID?) {
+        guard chat != new, let draft = drafts[chat], !draft.isEmpty, drafts[new].map(\.isEmpty) ?? true else { return }
+        drafts[chat] = nil
+        drafts[new] = draft
+    }
+
     /// Forgets the drafts of `chats`, deleted (`AppState.delete`). An attachment of theirs still
     /// being encoded joins no draft once kept (`update`), and its file goes as the next launch
     /// finds no chat naming it (`ChatStore.adoptFiles`).

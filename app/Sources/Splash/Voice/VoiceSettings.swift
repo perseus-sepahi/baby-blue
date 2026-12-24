@@ -260,7 +260,7 @@ struct TalkButton: View {
                 .frame(width: Zoom.width(22), height: Zoom.width(22))
         }
         .disabled(state.voice.dictating)
-        .help(talking ? "End Talk (Esc)" : "Talk with \(Brand.name)")
+        .help(talking ? "End Talk (Esc, once \(Brand.name) is quiet)" : "Talk with \(Brand.name)")
         .accessibilityLabel(talking ? "End Talk" : "Talk")
     }
 }
@@ -308,7 +308,7 @@ struct TalkBar: View {
         case .listening?, nil: "Listening…"
         case .hearing?: "Hearing what you said…"
         case .waiting?: "\(Brand.name) is working…"
-        case .speaking?: interruptible ? "Speaking — talk to interrupt" : "Speaking — Esc to stop"
+        case .speaking?: interruptible ? "Speaking — talk or press Esc to interrupt" : "Speaking — Esc to stop"
         case .queued?: "Sending when \(Brand.name) finishes"
         case .held?: "Waiting for your OK on screen"
         }
