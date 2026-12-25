@@ -43,6 +43,9 @@ struct PermissionRequest: Equatable, Sendable, Identifiable {
     /// The command it is about, where the request itself names only the folder outside the
     /// project's that the command works in: the answer is then the command's too.
     var command: String?
+    /// The folders outside the project's a question about a change there is about
+    /// (`AutoReview.Judgement`): "always" allows changes in them for the rest of the chat.
+    var folders: [String] = []
 }
 
 /// The one change a tool call or a permission brings to a reply.
@@ -271,5 +274,15 @@ extension TranscriptMessage.Permission {
         // A command as its line, which says more than the commands in it, each on its own.
         detail = request.command ?? what
         patch = request.patch
+        if request.folders.isEmpty {
+            always = "Always Allow"
+            note = nil
+        } else {
+            // A change outside the project's folder: "always" is to the folder, for this chat.
+            let home = FileManager.default.homeDirectoryForCurrentUser.path
+            let named = request.folders.map { $0 == home || $0.hasPrefix(home + "/") ? "~" + $0.dropFirst(home.count) : $0 }
+            always = "Always Allow Here"
+            note = "Always Allow Here lets this chat change files in \(named.joined(separator: " and ")) without asking again."
+        }
     }
 }

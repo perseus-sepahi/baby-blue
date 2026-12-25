@@ -18,7 +18,8 @@ Website: [perseus-sepahi.github.io/software/baby-blue](https://perseus-sepahi.gi
   model whole, long ones it searches.
 - **Code**: work in a folder of yours in four modes. *Ask* asks before each change or command,
   *Accept Edits* changes files and runs commands that only look, and asks before anything else,
-  *Auto* also runs your project's own tools and scripts (below), and *Plan* only reads. What the
+  *Auto* also runs the programs and scripts the work needs and asks only before something
+  sensitive (below), and *Plan* only reads. What the
   agent says and does shows in the order it happened, and you can send it a message while it
   works. A changes panel shows the diffs, and *Undo Last Turn* puts the files back (in a git
   repository).
@@ -28,6 +29,21 @@ Website: [perseus-sepahi.github.io/software/baby-blue](https://perseus-sepahi.gi
 - **Instructions for every chat**, a light or dark look, and zoom (⌘+ / ⌘−).
 - **A working line** under every reply: what the model or agent is doing now, its tokens and its
   speed, so a long turn never looks stalled.
+
+New in 0.11.2:
+
+- **Auto asks far less.** It runs the programs, tools and scripts a task needs, whether or not
+  Baby Blue knows them, with the variables a command sets for them, a line's own functions, and
+  the process it started and then stops. It deletes what a project can spare: files in the
+  project's folder, build folders and temporary files. It still asks, and says why, before it goes
+  online, deletes anything else, runs as administrator, reads keys or private files, rewrites git
+  history, changes how the Mac is set up, or opens other apps. Auto checks what a command says it
+  does; it does not confine the programs it runs, so use it on projects you trust.
+- **A folder outside the project is asked about once.** The question has a new answer, *Always
+  Allow Here*: for the rest of that chat, changes in that folder go ahead. Deleting there still asks.
+- **Replies are read aloud when you ask.** The speaker button under a reply reads it. Reading every
+  reply as it is written is off until you turn it on in Settings › Voice; if you had it on, turn it
+  on there again.
 
 New in 0.11.1, for voice: what you say in Talk no longer replaces a message you had typed; Talk
 and dictation go on when you plug in headphones or change microphone; Esc stops Baby Blue's voice

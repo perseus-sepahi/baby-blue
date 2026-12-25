@@ -218,6 +218,41 @@ struct AgentTurnTests {
         #expect(refused.asked.count == 1 && refused.replies == ["reject"] && refused.text == "There.")
     }
 
+    // A change in a folder outside the project's asks once: "always" is to that folder, for the chat, by the
+    // app's own review, and a yes to this one for OpenCode. It is kept, and gone with the chat.
+    @Test(.timeLimit(.minutes(1))) func aFolderOutsideIsTheChatsToChangeOnceAllowed() async throws {
+        let (service, folder) = try OpenCodeAgentTests.service()
+        defer { service.stop(); try? FileManager.default.removeItem(at: folder) }
+        let place = AgentPlace(directory: folder.appending(path: "project", directoryHint: .isDirectory), instructions: "")
+        let conversation = UUID()
+        let changes: [String: Any] = ["tools": [["edit", "/usr/share/dict/notes.txt"]], "outside": "/usr/share/dict"]
+        var asked: [PermissionRequest] = []
+        for _ in 0..<2 {
+            let deltas = try await service.reply(to: conversation, history: [ChatMessage(role: .user, text: try Self.steps([changes]))],
+                                                 with: OpenCodeAgentTests.target, files: folder, again: false, place: place, mode: .auto)
+            for try await delta in deltas {
+                if case .permission(let request?)? = delta.update {
+                    asked.append(request)
+                    service.answer(request, .always)
+                }
+            }
+        }
+        #expect(asked.map(\.folders) == [["/usr/share/dict"]] && asked.first?.why == AutoReview.Reason.outside)
+        let card = TranscriptMessage.Permission(try #require(asked.first))
+        #expect(card.always == "Always Allow Here" && card.note == "Always Allow Here lets this chat change files in /usr/share/dict without asking again.")
+        let replies = Self.requests(in: folder, ending: "/reply").compactMap { ($0["body"] as? [String: Any])?["decision"] as? String }
+        #expect(replies == ["once", "once", "once", "once"])
+        #expect(service.trustedFolders(of: conversation) == ["/usr/share/dict"])
+        // Kept for the chat, and for no other.
+        let again = AgentService(folder: folder, log: folder.appending(path: "agent.log"), command: [])
+        #expect(again.trustedFolders(of: conversation) == ["/usr/share/dict"] && again.trustedFolders(of: UUID()).isEmpty)
+        again.forget([conversation])
+        #expect(AgentService(folder: folder, log: folder.appending(path: "agent.log"), command: []).trustedFolders(of: conversation).isEmpty)
+        // A question about anything else keeps its "always" as OpenCode's own.
+        let other = TranscriptMessage.Permission(PermissionRequest(id: "p", session: "s", action: "shell", resources: ["curl x"], patch: nil))
+        #expect(other.always == "Always Allow" && other.note == nil)
+    }
+
     // Accept Edits and Auto answer what only looks, wherever it looks, and say why they ask of the rest.
     @Test(.timeLimit(.minutes(1))) func lookingOutsideTheFolderGoesAheadWhereTheAppAnswers() async throws {
         let looks: [String: Any] = ["say": "There.", "tools": [["shell", "ls -la"]], "outside": "/usr/share/dict", "workdir": "/usr/share/dict"]

@@ -180,6 +180,10 @@ struct TranscriptMessage: Encodable, Equatable {
         let title: String
         let detail: String
         let patch: String?
+        /// What the answer that lasts is called: "Always Allow", or "Always Allow Here" of a folder.
+        let always: String
+        /// What that answer covers, where it needs saying.
+        let note: String?
     }
 
     /// The messages sent as the agent works on the reply, each until it reads it (Baby Blue).

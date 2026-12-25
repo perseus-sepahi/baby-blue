@@ -233,9 +233,10 @@ const transcript = (() => {
     const detail = Object.assign(document.createElement('p'), {className: 'permission-detail', textContent: ask.detail});
     const parts = [title, detail];
     if (ask.patch) parts.push(Object.assign(document.createElement('pre'), {className: 'permission-patch', textContent: ask.patch}));
+    if (ask.note) parts.push(Object.assign(document.createElement('p'), {className: 'permission-note', textContent: ask.note}));
     const buttons = document.createElement('div');
     buttons.className = 'permission-buttons';
-    for (const [decision, label] of [['once', 'Allow Once'], ['always', 'Always Allow'], ['reject', 'Deny']]) {
+    for (const [decision, label] of [['once', 'Allow Once'], ['always', ask.always || 'Always Allow'], ['reject', 'Deny']]) {
       const button = Object.assign(document.createElement('button'), {type: 'button', textContent: label});
       button.className = `answer ${decision}`;
       button.dataset.decision = decision;

@@ -86,7 +86,8 @@ final class VoiceService {
     @ObservationIgnored private let makeDetector: @MainActor (URL) -> any SpeechDetector
     @ObservationIgnored private let makeTalkAudio: @MainActor () -> any TalkSound
 
-    /// Every reply read as it streams; Settings turns it on once the voices are here.
+    /// Every reply read as it streams. Off unless Settings turns it on: a reply is read when its
+    /// speaker button is pressed.
     var readAloud: Bool {
         didSet { defaults.set(readAloud, forKey: Keys.readAloud) }
     }
@@ -117,7 +118,9 @@ final class VoiceService {
     private enum Keys {
         static let voice = "voice.english"
         static let speed = "voice.speed"
-        static let readAloud = "voice.readAloud"
+        // Named anew in 0.11.2, which leaves what "voice.readAloud" held behind: reading every reply
+        // is off for everyone until Settings turns it on again.
+        static let readAloud = "voice.readsEveryReply"
         static let interrupts = "voice.interrupts"
     }
 

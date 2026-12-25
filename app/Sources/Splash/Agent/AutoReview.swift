@@ -8,12 +8,14 @@ import Foundation
 /// command's words, so `echo hi > ~/.zshrc` is an echo to them.
 ///
 /// In both, a command that only looks goes ahead, wherever it looks, unless it looks at what holds
-/// keys, passwords or private data; and so does a change to a file in the project's folder. In Auto
-/// a project's own tools, tests and scripts run too. What deletes, goes online, changes something
-/// outside the folder, or isn't known, asks.
+/// keys, passwords or private data; and so does a change to a file in the project's folder. Accept
+/// Edits asks about everything else. Auto asks only about what a line shows to be sensitive: it
+/// deletes outside the folder, goes online, runs as administrator, shows keys, sets up the Mac,
+/// rewrites git's history, or changes a file outside the folder, which the user allows a folder at
+/// a time (`Judgement.folders`). Programs, tools and scripts run, known to it or not.
 ///
-/// It is a check, not a sandbox: a project's own scripts and tests, run unasked in Auto, can do what
-/// any program of the user's can. So what it doesn't know, or can't read, it asks about.
+/// It is a check, not a sandbox: a program run unasked in Auto can do what any program of the
+/// user's can. What it guards is what a line says it does, as far as the line can be read.
 struct AutoReview: Sendable {
     enum Verdict: Equatable, Sendable {
         case allow
@@ -30,6 +32,13 @@ struct AutoReview: Sendable {
         case auto
     }
 
+    /// A verdict, and with a question about a change outside the project's folder, the folders the
+    /// change is in: allowed (`allowed`), changes there ask no more.
+    struct Judgement: Equatable, Sendable {
+        var verdict: Verdict
+        var folders: [String] = []
+    }
+
     enum Reason {
         static let deletes = "It deletes files."
         static let online = "It can go online."
@@ -40,6 +49,9 @@ struct AutoReview: Sendable {
         static let gitWork = "It can discard, rewrite or send work in git."
         static let administrator = "It runs as administrator."
         static let publishes = "It can install or publish something."
+        static let system = "It can change how this Mac is set up."
+        static let stops = "It stops other programs."
+        static let controls = "It can open or control other apps."
         static let unreadable = "\(Brand.name) can’t tell what it would do."
         static let home = "The project’s folder holds your whole home folder."
         static func unknown(_ program: String) -> String { "\(Brand.name) doesn’t know “\(program)”." }
@@ -74,18 +86,33 @@ struct AutoReview: Sendable {
     /// JSON: a command's whole line is there, and the folder it runs in. `allowed` are the folders
     /// outside the project's the user let this call work in.
     func verdict(on request: PermissionRequest, tool: String? = nil, input: String?, allowed: [String] = []) -> Verdict {
+        judge(request, tool: tool, input: input, allowed: allowed).verdict
+    }
+
+    /// The verdict on `request`, as `verdict(on:tool:input:allowed:)`, with the folders outside
+    /// the project's that a question about a change there is about.
+    func judge(_ request: PermissionRequest, tool: String? = nil, input: String?, allowed: [String] = []) -> Judgement {
+        let notes = Notes()
+        let verdict = verdict(on: request, tool: tool, input: input, allowed: allowed, notes: notes)
+        guard verdict == .ask(Reason.outside) else { return Judgement(verdict: verdict) }
+        var folders: [String] = []
+        for folder in notes.outside where !folders.contains(folder) && !isBroad(folder) && !isPrivate(folder) { folders.append(folder) }
+        return Judgement(verdict: verdict, folders: folders)
+    }
+
+    private func verdict(on request: PermissionRequest, tool: String?, input: String?, allowed: [String], notes: Notes) -> Verdict {
         guard !request.resources.isEmpty else { return .ask(nil) }
         let given = input.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String: Any]
         let line = given?["command"] as? String
         switch request.action {
         case "edit", "write":
             if holdsHome { return .ask(Reason.home) }
-            let review = Review(rules: self, folders: [folder], allowed: allowed)
+            let review = Review(rules: self, folders: [folder], allowed: allowed, notes: notes)
             return request.resources.lazy.compactMap { review.concern(writing: $0) }.first.map { .ask($0) } ?? .allow
         case "shell":
             if holdsHome { return .ask(Reason.home) }
             guard let line else { return .ask(Reason.unreadable) }
-            return verdict(line: line, in: given?["workdir"] as? String, named: request.resources, allowed: allowed)
+            return verdict(line: line, in: given?["workdir"] as? String, named: request.resources, allowed: allowed, notes: notes)
         case "external_directory":
             if holdsHome { return .ask(Reason.home) }
             let folders = request.resources.map { $0.hasSuffix("/*") ? String($0.dropLast(2)) : $0 }
@@ -93,7 +120,7 @@ struct AutoReview: Sendable {
             // The command says what it does there: its own question follows, and is the one to ask.
             case "shell"?:
                 guard let line else { return .ask(nil) }
-                return verdict(line: line, in: given?["workdir"] as? String, named: nil, allowed: allowed + folders)
+                return verdict(line: line, in: given?["workdir"] as? String, named: nil, allowed: allowed + folders, notes: notes)
             // Looking is no harm, away from what is private.
             case "read"?, "glob"?, "list"?, "grep"?:
                 let named = ["path", "filePath", "file", "directory"].compactMap { given?[$0] as? String }
@@ -105,7 +132,7 @@ struct AutoReview: Sendable {
                 return .allow
             // A change there is the user's to allow, but for a file where files that don't last are kept.
             case "edit"?, "write"?:
-                let review = Review(rules: self, folders: [folder], allowed: allowed)
+                let review = Review(rules: self, folders: [folder], allowed: allowed, notes: notes)
                 let named = ["path", "filePath", "file"].compactMap { given?[$0] as? String }
                 guard !named.isEmpty else { return .ask(Reason.outside) }
                 return named.lazy.compactMap { review.concern(writing: $0) }.first.map { .ask($0) } ?? .allow
@@ -117,11 +144,11 @@ struct AutoReview: Sendable {
         }
     }
 
-    private func verdict(line: String, in directory: String?, named: [String]?, allowed: [String]) -> Verdict {
+    private func verdict(line: String, in directory: String?, named: [String]?, allowed: [String], notes: Notes) -> Verdict {
         guard let script = ShellScript(line) else { return .ask(Reason.unreadable) }
         // OpenCode reads the line too. Where the two find other commands in it, neither is believed.
         if let named, !Self.agree(script, with: named) { return .ask(Reason.unreadable) }
-        var review = Review(rules: self, folders: [folder], allowed: allowed)
+        var review = Review(rules: self, folders: [folder], allowed: allowed, notes: notes)
         if let directory, !directory.isEmpty {
             let place = expanded(directory)
             review.folders = [place.hasPrefix("/") ? place : folder + "/" + place]
@@ -157,6 +184,13 @@ struct AutoReview: Sendable {
 
     private static func within(_ path: String, _ folder: String) -> Bool {
         path == folder || path.hasPrefix(folder == "/" ? "/" : folder + "/")
+    }
+
+    /// The folder a change to the file at `real` is in: itself, where it is a folder.
+    fileprivate static func folder(of real: String) -> String {
+        var directory: ObjCBool = false
+        if FileManager.default.fileExists(atPath: real, isDirectory: &directory), directory.boolValue { return real }
+        return (real as NSString).deletingLastPathComponent
     }
 
     /// Why changing the file at `real`, written `written`, needs the user.
@@ -255,13 +289,35 @@ struct AutoReview: Sendable {
     // MARK: The commands it knows
 
     fileprivate static let deleting: Set = ["rm", "rmdir", "unlink", "shred", "srm", "trash"]
+    /// The folders a project builds into and keeps what it can make again in: Auto deletes these whole.
+    fileprivate static let rebuilt: Set = ["build", "dist", "out", "target", ".build", "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache",
+                                           ".ruff_cache", "deriveddata", ".cache", "tmp", "temp", "coverage", ".next", ".nuxt", ".turbo", "obj",
+                                           ".tox", ".gradle", ".swiftpm", "cmakefiles", ".parcel-cache", "htmlcov", ".venv", "venv"]
+    /// Commands that set up the Mac itself, not a project: Auto asks about them though it runs what it doesn't know.
+    fileprivate static let system: Set = [
+        "launchctl", "diskutil", "dd", "mount", "umount", "fdisk", "gpt", "newfs_apfs", "newfs_hfs", "newfs_msdos", "newfs_exfat", "mkfs",
+        "chown", "chgrp", "chflags", "crontab", "at", "batch", "shutdown", "reboot", "halt", "networksetup", "scutil", "pmset", "spctl",
+        "csrutil", "tccutil", "nvram", "systemsetup", "softwareupdate", "installer", "pkgutil", "dscl", "dseditgroup", "passwd", "profiles",
+        "kextload", "kextunload", "kmutil", "systemextensionsctl", "mdutil", "tmutil", "bless", "visudo", "login",
+    ]
+    fileprivate static let stopping: Set = ["killall", "pkill"]
+    fileprivate static let controlling: Set = ["osascript", "automator", "shortcuts", "open", "screencapture"]
+    /// Commands that run the command they are given, under some condition of their own: read in
+    /// Auto for what that command is, wherever among their words it starts.
+    fileprivate static let wrappers: Set = ["arch", "caffeinate", "stdbuf", "taskpolicy", "script", "setsid", "unbuffer", "rlwrap", "lockf", "flock",
+                                            "ionice", "chrt", "watch", "parallel", "strace", "dtruss", "ltrace", "gtime", "sandbox-exec", "faketime",
+                                            "chronic", "lldb", "gdb", "valgrind", "leaks", "hyperfine", "entr", "retry"]
+    /// Words of the shell's that run what no line says, or change what its later commands mean.
+    fileprivate static let opaque: Set = ["eval", "alias", "unalias", "trap", "fc", "enable", "bind"]
     fileprivate static let administrating: Set = ["sudo", "su", "doas"]
     fileprivate static let online: Set = ["curl", "wget", "ssh", "scp", "sftp", "rsync", "nc", "ncat", "telnet", "ftp", "ping", "dig", "host",
                                           "nslookup", "http", "gh", "brew", "npx", "bunx", "pnpx", "aws", "gcloud", "az", "docker", "podman",
-                                          "kubectl", "terraform", "vercel", "netlify", "heroku", "firebase", "fly", "flyctl"]
+                                          "kubectl", "terraform", "vercel", "netlify", "heroku", "firebase", "fly", "flyctl", "nmap", "ngrok",
+                                          "mas", "mail", "sendmail", "lftp", "aria2c", "yt-dlp", "youtube-dl", "wrangler", "supabase", "pod",
+                                          "gem", "pipx", "conda", "mamba", "port", "nix", "rustup", "swiftly", "huggingface-cli", "hf"]
     fileprivate static let installers: Set = ["npm", "pnpm", "yarn", "bun", "pip", "uv", "poetry", "pipenv", "cargo", "go", "bundle", "deno"]
     /// Commands that show what the shell and the Keychain hold.
-    fileprivate static let showingKeys: Set = ["printenv", "security", "pbpaste"]
+    fileprivate static let showingKeys: Set = ["printenv", "security", "pbpaste", "ssh-add", "ssh-keygen", "gpg", "gpg2", "op", "pass"]
     /// Commands whose words are text, not files.
     fileprivate static let texts: Set = ["echo", "printf", "true", "false", "pwd", "tr", "expr", ":", "exit", "wait", "basename", "dirname", "sleep",
                                          "seq", "uname", "sw_vers", "whoami", "id", "groups", "which", "whereis", "type", "hash", "ps", "pgrep", "[",
@@ -316,7 +372,19 @@ struct AutoReview: Sendable {
         "python": ["-c"], "node": ["-e", "-p", "--eval", "--print", "--import", "--loader", "--experimental-loader"],
         "ruby": ["-e"], "php": ["-r", "-B", "-R", "-E"], "Rscript": ["-e"], "bash": ["-c", "-s"], "sh": ["-c", "-s"], "zsh": ["-c", "-s"],
         "tsx": ["-e", "-p", "--eval", "--print"], "ts-node": ["-e", "-p", "--eval", "--print"], "swift": ["-e"], "bun": ["-e", "-p", "--eval", "--print"],
+        "perl": ["-e", "-E"], "lua": ["-e"], "julia": ["-e", "-E"], "expect": ["-c"],
     ]
+    /// What a tool's subcommand says where it fetches, installs or sends: `swift package update`, `dotnet restore`.
+    fileprivate static let fetching: Set = ["publish", "install", "uninstall", "add", "upgrade", "update", "login", "logout", "deploy", "push",
+                                            "get", "fetch", "resolve", "restore", "deps.get", "upload", "self-update"]
+    /// The options of a tool, whichever, that name the file or folder it writes.
+    fileprivate static let outputs: Set = ["-o", "--output", "--out", "--outdir", "--out-dir", "--outfile", "--out-file", "--outDir", "--outFile",
+                                           "--prefix", "--target-dir", "--build-path", "--scratch-path", "-derivedDataPath", "-archivePath",
+                                           "-resultBundlePath", "-exportPath", "--destination", "--dest", "--output-dir", "--output-file"]
+    /// The variables that say where the shell is and how it reads a line: set, the line is no longer what was read.
+    fileprivate static let steering: Set = ["HOME", "PWD", "OLDPWD", "TMPDIR", "IFS", "CDPATH", "ENV", "BASH_ENV", "ZDOTDIR", "NULLCMD", "READNULLCMD",
+                                            "PS4", "PROMPT_COMMAND", "TMPPREFIX", "HISTFILE", "POSIXLY_CORRECT", "SHELL", "USER", "LOGNAME", "UID",
+                                            "EUID", "PPID", "RANDOM", "SECONDS", "LINENO", "OPTIND", "OPTARG", "REPLY", "ARGV", "STATUS"]
     /// The options of commands otherwise allowed that run another command, write a file, sign or send.
     fileprivate static let refused: [String: [String]] = [
         "find": ["-ok", "-fprint", "-fls"],
@@ -371,6 +439,12 @@ struct AutoReview: Sendable {
     }
 }
 
+/// What a review found beside its verdict.
+private final class Notes {
+    /// The folders outside the project's a change was found in.
+    var outside: [String] = []
+}
+
 /// The review of one line: where it runs, and what it has set by each of its commands.
 private struct Review {
     typealias Reason = AutoReview.Reason
@@ -381,10 +455,20 @@ private struct Review {
     var folders: [String]
     /// The variables the line set, each with its text where the line says it.
     var variables: [String: String?] = [:]
+    /// The variables that hold the number of a program the line itself started: NAME=$!.
+    var started: Set<String> = []
     /// The folders outside the project's the user let it work in.
-    let allowed: [String]
+    var allowed: [String]
+    /// The folders outside the project's it found a change in, for the question about them.
+    let notes: Notes
 
     private var auto: Bool { rules.level == .auto }
+
+    /// Whether the line may set the variable `name`: in Auto, any but those that say where the
+    /// shell is and how it reads; else the few that change nothing of what runs.
+    private func settable(_ name: String) -> Bool {
+        auto ? !AutoReview.steering.contains(name) : AutoReview.settings.contains(name)
+    }
 
     // MARK: Words
 
@@ -399,7 +483,20 @@ private struct Review {
                 text += value
             // Arithmetic comes to a number, whichever: digits, which change no path and no program.
             case .number: text += "0"
-            case .output, .given: return nil
+            case .output, .given, .process: return nil
+            }
+        }
+        return text
+    }
+
+    /// The text of `word`, a 0 for each part of it the line doesn't say: what a number would leave of it.
+    func loose(_ word: Word) -> String {
+        var text = ""
+        for part in word.parts {
+            switch part {
+            case .text(let piece): text += piece
+            case .variable(let name): text += value(of: name) ?? "0"
+            case .number, .output, .given, .process: text += "0"
             }
         }
         return text
@@ -410,6 +507,8 @@ private struct Review {
         switch name {
         case "HOME": return rules.home
         case "PWD": return folders.count == 1 ? folders[0] : nil
+        // Where files that don't last are kept: no line may set it.
+        case "TMPDIR": return rules.temporary.first
         default: return nil
         }
     }
@@ -424,14 +523,21 @@ private struct Review {
                 var inner = self
                 if let concern = inner.concern(steps: script.steps) { return concern }
             case .variable(let name):
-                if variables[name] == nil, !AutoReview.facts.contains(name) { return AutoReview.keyed(name) ? Reason.keys : Reason.unreadable }
+                if variables[name] == nil, !AutoReview.facts.contains(name) {
+                    if AutoReview.keyed(name) { return Reason.keys }
+                    // One of the user's own, which Auto takes for what it is: text the line doesn't say.
+                    if !auto { return Reason.unreadable }
+                }
             case .number(let names):
                 for name in names {
-                    guard let set = variables[name] else { return Reason.unreadable }
+                    guard let set = variables[name] else {
+                        if auto, rules.zsh, !AutoReview.keyed(name) { continue }
+                        return Reason.unreadable
+                    }
                     // bash takes a value as arithmetic of its own, commands in it and all.
                     if set == nil, !rules.zsh { return Reason.unreadable }
                 }
-            case .text, .given: break
+            case .text, .given, .process: break
             }
         }
         return nil
@@ -489,7 +595,10 @@ private struct Review {
         for place in places(path) {
             // Its ".." as the disk has them, not as written: after a link, they lead from where it points.
             guard let real = AutoReview.real(place) else { return Reason.outside }
-            if let concern = rules.concern(changing: real, written: path, allowed: allowed) { return concern }
+            if let concern = rules.concern(changing: real, written: path, allowed: allowed) {
+                if concern == Reason.outside { notes.outside.append(AutoReview.folder(of: real)) }
+                return concern
+            }
         }
         return nil
     }
@@ -542,6 +651,14 @@ private struct Review {
                 for part in parts { if let concern = concern(steps: part) { return concern } }
             case .test(let words):
                 for word in words { if let concern = concern(holding: word) { return concern } }
+            case .function(_, let body):
+                // Read where it is defined, as run there: it may run later, or never. So the line
+                // may be in any folder it moves to, and what it sets is from here on unsaid.
+                var inner = self
+                if let concern = inner.concern(steps: body) { return concern }
+                folders = inner.folders
+                for (name, value) in inner.variables where variables[name] != value { variables[name] = .some(nil) }
+                started.formUnion(inner.started)
             }
         }
         return nil
@@ -557,13 +674,13 @@ private struct Review {
         }
         // Set before a command's name, they are that command's alone, and change what it does.
         for word in command.sets {
-            guard let name = word.sets, AutoReview.settings.contains(name), text(word.value) != nil else {
+            guard let name = word.sets, settable(name), auto || text(word.value) != nil else {
                 // What the command is says more than that it was given something, where it asks anyway.
                 var apart = self
                 let own = apart.concern(words: command.words, of: command)
                 return own.map { $0.isEmpty ? Reason.unreadable : $0 } ?? Reason.unreadable
             }
-            if auto, let concern = concern(target: word) { return concern }
+            if let concern = concern(naming: word.value) { return concern }
         }
         return concern(words: command.words, of: command)
     }
@@ -572,10 +689,21 @@ private struct Review {
     /// one the shell or a tool acts on.
     private mutating func set(_ word: Word) -> String? {
         guard let name = word.sets else { return Reason.unreadable }
-        if AutoReview.acts(name), !AutoReview.settings.contains(name) { return Reason.unreadable }
+        if auto ? !settable(name) : AutoReview.acts(name) && !AutoReview.settings.contains(name) { return Reason.unreadable }
         if let concern = concern(naming: word.value) { return concern }
-        variables[name] = .some(text(word.value))
+        variables[name] = .some(text(word.value) ?? made(by: word.value))
+        if word.value.parts == [.process] { started.insert(name) } else { started.remove(name) }
         return nil
+    }
+
+    /// The path a word holds where it is all the output of `mktemp`, which makes a file or a
+    /// folder where files that don't last are kept: somewhere there, whatever its name.
+    private func made(by word: Word) -> String? {
+        guard word.parts.count == 1, case .output(let script) = word.parts[0], script.steps.count == 1,
+              case .command(let command) = script.steps[0], command.words.first?.literal == "mktemp", command.redirections.isEmpty,
+              command.words.dropFirst().allSatisfy({ $0.literal.map { $0 == "-d" || $0 == "-u" || $0 == "-q" || $0 == "-dq" } ?? false }),
+              let place = rules.temporary.first else { return nil }
+        return place + "/mktemp"
     }
 
     // MARK: Commands
@@ -600,13 +728,17 @@ private struct Review {
         let arguments = Array(words.dropFirst())
         if name.contains("/") {
             let directory = (name as NSString).deletingLastPathComponent
-            guard ["/bin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin", "/sbin", "/usr/sbin"].contains(directory) else {
-                // A program of the project's own; one from elsewhere is none it knows.
-                if let concern = concern(target: first) {
-                    return concern == Reason.outside ? Reason.unknown((name as NSString).lastPathComponent) : concern
+            if !["/bin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin", "/sbin", "/usr/sbin"].contains(directory) {
+                guard auto else {
+                    // A program of the project's own; one from elsewhere is none it knows.
+                    if let concern = concern(target: first) {
+                        return concern == Reason.outside ? Reason.unknown((name as NSString).lastPathComponent) : concern
+                    }
+                    if let concern = concern(targets: arguments) { return concern }
+                    return Reason.runs
                 }
-                if let concern = concern(targets: arguments) { return concern }
-                return auto ? nil : Reason.runs
+                // Auto runs a program wherever it is kept, but for where keys are; and reads it by its name.
+                if let concern = concern(naming: first) { return concern }
             }
             name = (name as NSString).lastPathComponent
         }
@@ -614,7 +746,7 @@ private struct Review {
         if name.wholeMatch(of: /pip[0-9.]*/) != nil { name = "pip" }
         let texts = arguments.map { text($0) }
 
-        if AutoReview.deleting.contains(name) { return Reason.deletes }
+        if AutoReview.deleting.contains(name) { return concern(delete: name, arguments) }
         // What its words name may be private, whatever it does with them; but a pattern, a
         // program or a message is text.
         var worded: Set<Int> = []
@@ -634,6 +766,10 @@ private struct Review {
         if AutoReview.administrating.contains(name) { return Reason.administrator }
         if AutoReview.online.contains(name) { return Reason.online }
         if AutoReview.showingKeys.contains(name) { return Reason.keys }
+        if AutoReview.system.contains(name) { return Reason.system }
+        if AutoReview.stopping.contains(name) { return Reason.stops }
+        if AutoReview.controlling.contains(name) { return Reason.controls }
+        if AutoReview.opaque.contains(name) { return Reason.unreadable }
         if let refused = AutoReview.refused[name], texts.contains(where: { text in text.map { text in refused.contains { text.hasPrefix($0) } } ?? false }) {
             return Reason.unreadable
         }
@@ -664,6 +800,22 @@ private struct Review {
         case "timeout", "gtimeout":
             guard let duration = texts.first ?? nil, duration.wholeMatch(of: /[0-9.]+[smhd]?/) != nil, arguments.count > 1 else { return Reason.unreadable }
             return concern(words: Array(arguments.dropFirst()), of: command)
+        case "kill" where auto:
+            // The programs it names by their numbers, as those it started: never all of them, as -1 would.
+            // Or by $!, the one the line itself started, and a variable set to that.
+            let named = texts.first.map { $0?.wholeMatch(of: /-[A-Za-z0-9]+/) != nil } == true ? arguments.dropFirst() : arguments[...]
+            let own = named.allSatisfy { word in
+                if let number = text(word).flatMap({ Int($0) }) { return number > 1 }
+                if word.parts == [.process] { return true }
+                if word.parts.count == 1, case .variable(let name) = word.parts[0] { return started.contains(name) }
+                return false
+            }
+            return !named.isEmpty && own ? nil : Reason.stops
+        case _ where auto && AutoReview.wrappers.contains(name):
+            for index in arguments.indices where text(arguments[index]).map({ !$0.hasPrefix("-") && !$0.isEmpty }) == true {
+                if let concern = concern(words: Array(arguments[index...]), of: command) { return concern }
+            }
+            return nil
         case "git": return concern(git: arguments)
         case "find": return concern(find: arguments, of: command)
         case "sed": return concern(sed: arguments)
@@ -674,6 +826,8 @@ private struct Review {
         case "defaults":
             return ["read", "read-type", "domains"].contains(texts.first ?? nil) ? nil : Reason.unknown("defaults \((texts.first ?? nil) ?? "")")
         case "plutil":
+            // -extract KEY raw prints a value; in another form it would write the file over.
+            if texts.first == "-extract", texts.count == 4, texts[2] == "raw", texts[3]?.hasPrefix("-") == false { return nil }
             guard ["-p", "-lint"].contains(texts.first ?? nil) else { return Reason.unknown("plutil \((texts.first ?? nil) ?? "")") }
             return texts.dropFirst().contains { $0.map { $0.hasPrefix("-") && $0 != "--" && $0 != "-s" } ?? true } ? Reason.unreadable : nil
         case "codesign":
@@ -699,7 +853,7 @@ private struct Review {
         if AutoReview.searches.contains(name) { return concern(search: name, arguments) }
         if AutoReview.delimited.contains(name) || AutoReview.looking.contains(name) { return nil }
         if AutoReview.changing.contains(name) { return concern(change: name, arguments) }
-        if texts.contains(nil) { return Reason.unreadable }
+        if texts.contains(nil), !auto { return Reason.unreadable }
         return concern(tool: name, arguments, of: command)
     }
 
@@ -716,6 +870,8 @@ private struct Review {
 
     /// `export NAME=VALUE` and its like: a variable of the shell's, which `exported` gives to what runs after.
     private mutating func declare(_ word: Word, exported: Bool) -> String? {
+        // In Auto its value may be one the line doesn't say, as a command's output.
+        if auto, word.sets != nil, text(word) == nil { return set(word) }
         guard let text = text(word), !text.hasPrefix("-") else { return Reason.unreadable }
         let name = String(text.prefix { $0 != "=" })
         guard name.wholeMatch(of: /[A-Za-z_][A-Za-z0-9_]*/) != nil else { return Reason.unreadable }
@@ -723,7 +879,7 @@ private struct Review {
             variables[name] = .some(text.contains("=") ? String(text.dropFirst(name.count + 1)) : nil)
             return nil
         }
-        if exported || AutoReview.acts(name) { return Reason.unreadable }
+        if auto ? !settable(name) : exported || AutoReview.acts(name) { return Reason.unreadable }
         variables[name] = .some(text.contains("=") ? String(text.dropFirst(name.count + 1)) : nil)
         return nil
     }
@@ -732,7 +888,7 @@ private struct Review {
     private mutating func environment(_ arguments: [Word], of command: ShellScript.Command) -> String? {
         var rest = arguments[...]
         while let word = rest.first, let text = text(word), let equals = text.firstIndex(of: "="), !text.hasPrefix("-") {
-            guard AutoReview.settings.contains(String(text[..<equals])) else { return Reason.unreadable }
+            guard settable(String(text[..<equals])) else { return Reason.unreadable }
             rest.removeFirst()
         }
         guard !rest.isEmpty else { return Reason.keys }
@@ -755,10 +911,15 @@ private struct Review {
         guard let name = text(first), AutoReview.supplied.contains((name as NSString).lastPathComponent) else {
             let named = text(first).map { ($0 as NSString).lastPathComponent }
             if let named, AutoReview.deleting.contains(named) { return Reason.deletes }
+            // Auto runs what it would run on its own, given words the line doesn't say.
+            if auto, named != nil { return concern(words: Array(rest) + [Self.unsaid], of: command) }
             return named.map(Reason.unknown) ?? Reason.unreadable
         }
         return concern(words: Array(rest), of: command)
     }
+
+    /// A word the line doesn't say: what `xargs` and `find` give the command they run.
+    private static var unsaid: Word { Word.unsaid }
 
     /// Whether the command `name` only looks at what it is given.
     private func looks(_ name: String) -> Bool {
@@ -787,7 +948,20 @@ private struct Review {
 
     private func concern(git arguments: [Word]) -> String? {
         var arguments = arguments[...]
-        while let first = arguments.first, let text = text(first), ["--no-pager", "-P"].contains(text) { arguments.removeFirst() }
+        var moved: [String]?
+        while let first = arguments.first, let option = text(first), ["--no-pager", "-P", "-C"].contains(option) {
+            arguments.removeFirst()
+            guard option == "-C" else { continue }
+            // git -C FOLDER: as run from there.
+            guard let folder = arguments.popFirst().flatMap({ text($0) }) else { return Reason.unreadable }
+            if let concern = concern(reading: folder) { return concern }
+            moved = (moved.map { known in var there = self; there.folders = known; return there } ?? self).places(folder)
+        }
+        if let moved {
+            var there = self
+            there.folders = moved
+            return there.concern(git: Array(arguments))
+        }
         guard let first = arguments.popFirst() else { return nil }
         guard let subcommand = text(first) else { return Reason.unreadable }
         let texts = arguments.map { text($0) }
@@ -862,13 +1036,13 @@ private struct Review {
         let texts = arguments.map { text($0) }
         let known = texts.compactMap { $0 }
         if name == "awk" {
-            if known.contains(where: { $0.contains(/system|getline|ENVIRON|[|>]/) }) || texts.contains(nil) { return Reason.unreadable }
+            if known.contains(where: { $0.contains(/system|getline|ENVIRON/) || Self.sends(awk: $0) }) || !auto && texts.contains(nil) { return Reason.unreadable }
             // Its program in the line itself, and no option but a separator's or a variable's: a
             // program from a file, or an extension, is none it reads.
             if known.contains(where: { $0.hasPrefix("-") && $0.wholeMatch(of: /-F.*|-v|--/) == nil }) { return Reason.unreadable }
         }
         if ["jq", "yq"].contains(name) {
-            if known.contains(where: { $0.contains(/\benv\b|\$ENV|\bload|input_filename/) }) { return Reason.keys }
+            if known.contains(where: { $0.contains(/\benv\b|\$ENV|\bload|input_filename/.wordBoundaryKind(.simple)) }) { return Reason.keys }
             if name == "yq", known.contains(where: { $0.wholeMatch(of: /-[A-Za-z]*i[A-Za-z]*|--inplace.*|--in-place.*/) != nil }) { return Reason.unreadable }
         }
         // A search of every file under a folder that holds what is private.
@@ -881,16 +1055,48 @@ private struct Review {
         return nil
     }
 
+    /// Whether the awk program `program` may print to a file or a command: a > or a | after a
+    /// print in its statement. Elsewhere they compare, and || is "or".
+    static func sends(awk program: String) -> Bool {
+        var statement = ""
+        var characters = Array(program)[...]
+        while let character = characters.popFirst() {
+            if "{};\n".contains(character) { statement = ""; continue }
+            defer { statement.append(character) }
+            guard character == ">" || character == "|" else { continue }
+            if character == "|", characters.first == "|" { characters.removeFirst(); statement.append("|"); continue }
+            guard statement.contains("print") else { continue }
+            // To the terminal's own, it is still what it prints.
+            let rest = String(characters).drop { $0 == ">" || $0 == " " }
+            if character == ">", rest.hasPrefix("\"/dev/stderr\"") || rest.hasPrefix("\"/dev/stdout\"") { continue }
+            return true
+        }
+        return false
+    }
+
     /// `sed`: a program that prints is a filter; one that writes, reads or runs is not, and with
     /// -i it changes the files it is given.
     private func concern(sed arguments: [Word]) -> String? {
-        let texts = arguments.map { text($0) }
+        var texts = arguments.map { text($0) }
+        // In Auto, with no -i, what the line doesn't say of a program is taken for a number, as a
+        // line's in "${N}p": the files stay read, and a program's own commands are the line's.
+        let inPlace = texts.contains { $0?.wholeMatch(of: /-[A-Za-z]*[iI].*|--in-place.*/) != nil }
+        if auto, !inPlace { texts = arguments.map { loose($0) } }
         guard !texts.contains(nil) else { return Reason.unreadable }
         let known = texts.compactMap { $0 }
-        // A sed program's own reads and writes of files, and the commands it runs.
-        if known.contains(where: { $0.contains(/(^|[;{}\/0-9$\s])[gpIi0-9]*[wWrRe](\s+\S|[~\/.]|$)/) }) { return Reason.unreadable }
         // A program from a file is none it reads.
         if known.contains(where: { $0.wholeMatch(of: /-[A-Za-z]*f.*|--file.*/) != nil }) { return Reason.unreadable }
+        // Its programs: each -e's, or the first word that is no option. None may read or write a
+        // file of its own, or run a command.
+        var programs: [String] = [], takes = false
+        for word in known {
+            if takes { programs.append(word) }
+            takes = word.wholeMatch(of: /-[A-Za-z]*e|--expression/) != nil
+            if let given = word.wholeMatch(of: /--expression=(.*)/) { programs.append(String(given.1)) }
+        }
+        // After -i '' the empty word is what the old file is kept as, not the program.
+        if programs.isEmpty, let first = known.first(where: { !$0.hasPrefix("-") && !$0.isEmpty }) { programs = [first] }
+        if programs.contains(where: { !Self.filters(sed: $0) }) { return Reason.unreadable }
         // -i, and BSD's -I, change the files in place.
         guard known.contains(where: { $0.wholeMatch(of: /-[A-Za-z]*[iI].*|--in-place.*/) != nil }) else { return nil }
         // In place: its files change. Its program, and what -i is given, are no files.
@@ -899,6 +1105,87 @@ private struct Review {
         if let suffix = files.first, text(suffix) == "" { files.removeFirst() }
         if !given, !files.isEmpty { files.removeFirst() }
         return concern(targets: files)
+    }
+
+    /// Whether the sed program `program` only filters what it reads: every command of it known,
+    /// and none that reads or writes a file of its own (r, R, w, W, s///w) or runs a command (e).
+    static func filters(sed program: String) -> Bool {
+        let text = Array(program)
+        var index = 0
+        func skip(to end: Character) -> Bool {
+            // Past the next `end` that no backslash hides.
+            while index < text.count {
+                if text[index] == "\\" { index += 2; continue }
+                if text[index] == "\n" { return false }
+                index += 1
+                if text[index - 1] == end { return true }
+            }
+            return false
+        }
+        func address() -> Bool {
+            guard index < text.count else { return true }
+            if text[index].isNumber || text[index] == "$" {
+                if text[index] == "$" { index += 1 } else { while index < text.count, text[index].isNumber { index += 1 } }
+            } else if text[index] == "/" {
+                index += 1
+                guard skip(to: "/") else { return false }
+                while index < text.count, "IM".contains(text[index]) { index += 1 }
+            } else if text[index] == "\\", index + 1 < text.count {
+                let end = text[index + 1]
+                index += 2
+                guard skip(to: end) else { return false }
+            } else if "+~".contains(text[index]), index + 1 < text.count, text[index + 1].isNumber {
+                // addr,+N and addr,~N: lines counted from the first.
+                index += 1
+            } else {
+                return true
+            }
+            // first~step, addr,+N and addr,~N are numbers too.
+            while index < text.count, "~+".contains(text[index]) || text[index].isNumber { index += 1 }
+            return true
+        }
+        while index < text.count {
+            let character = text[index]
+            if character.isWhitespace || ";{}".contains(character) { index += 1; continue }
+            if character == "#" {
+                while index < text.count, text[index] != "\n" { index += 1 }
+                continue
+            }
+            guard address() else { return false }
+            while index < text.count, text[index] == " " { index += 1 }
+            if index < text.count, text[index] == "," {
+                index += 1
+                while index < text.count, text[index] == " " { index += 1 }
+                guard address() else { return false }
+            }
+            while index < text.count, text[index] == " " || text[index] == "!" { index += 1 }
+            guard index < text.count else { return false }
+            let command = text[index]
+            index += 1
+            switch command {
+            case "{", "}": continue
+            case "s", "y":
+                guard index < text.count else { return false }
+                let end = text[index]
+                index += 1
+                guard !end.isWhitespace, end != "\\", skip(to: end), skip(to: end) else { return false }
+                guard command == "s" else { break }
+                while index < text.count, !";}\n".contains(text[index]) {
+                    guard "gpiImM0123456789 ".contains(text[index]) else { return false }
+                    index += 1
+                }
+            case "p", "d", "D", "g", "G", "h", "H", "n", "N", "P", "x", "=", "l", "z", "F": break
+            case "q", "Q":
+                while index < text.count, text[index].isNumber || text[index] == " " { index += 1 }
+            case "b", "t", "T", ":":
+                while index < text.count, !";}\n".contains(text[index]) { index += 1 }
+            case "a", "i", "c":
+                // Its text, to the line's end, a backslash carrying it over one.
+                while index < text.count, text[index] != "\n" { index += text[index] == "\\" ? 2 : 1 }
+            default: return false
+            }
+        }
+        return true
     }
 
     /// `find`: it names files; with -exec it gives them to a command, which may only look.
@@ -921,7 +1208,10 @@ private struct Review {
             guard let first = run.first, let name = text(first), looks(name) else {
                 let named = run.first.flatMap { text($0) }.map { ($0 as NSString).lastPathComponent }
                 if let named, AutoReview.deleting.contains(named) { return Reason.deletes }
-                return Reason.unreadable
+                // Auto runs what it would run on its own, each file found a word the line doesn't say.
+                guard auto, named != nil else { return Reason.unreadable }
+                if let concern = concern(words: run.map { text($0)?.contains("{}") == true ? Self.unsaid : $0 }, of: command) { return concern }
+                continue
             }
             if let concern = concern(words: run, of: command) { return concern }
             reads = reads || !["ls", "stat", "file", "wc", "echo", "basename", "dirname", "du"].contains((name as NSString).lastPathComponent)
@@ -936,6 +1226,33 @@ private struct Review {
     }
 
     // MARK: Changing
+
+    /// A command that deletes. Auto lets it take what the project can spare: files in its folder
+    /// and where files that don't last are kept, and whole folders only there and where a project
+    /// builds into. Never the folder itself, all that is in it, or anything outside.
+    private func concern(delete name: String, _ arguments: [Word]) -> String? {
+        guard auto, ["rm", "rmdir", "unlink", "trash"].contains(name) else { return Reason.deletes }
+        let files = arguments.filter { text($0).map { !$0.hasPrefix("-") } ?? true }
+        guard !files.isEmpty else { return Reason.deletes }
+        let whole = name == "rm" && arguments.contains { text($0)?.wholeMatch(of: /-[A-Za-z]*[rR][A-Za-z]*|--recursive/) != nil }
+        // The project's own and what doesn't last, not what the user let it change elsewhere.
+        var inside = self
+        inside.allowed = []
+        for file in files {
+            guard let written = text(file), inside.concern(target: file) == nil else { return Reason.deletes }
+            for place in places(written) {
+                guard let real = AutoReview.real(place) else { return Reason.deletes }
+                let kept = rules.temporary.contains { real.hasPrefix($0 + "/") }
+                if real == rules.folder || rules.temporary.contains(real) { return Reason.deletes }
+                guard whole || file.matches, !kept else { continue }
+                // In the project: a folder it builds into, or files under one, and never all that is at its top.
+                let parts = real.dropFirst(rules.folder.count).split(separator: "/").map { $0.lowercased() }
+                if file.matches, parts.count <= 1, parts.last.map({ $0.allSatisfy { "*?[]".contains($0) } }) ?? true { return Reason.deletes }
+                if whole, !parts.contains(where: AutoReview.rebuilt.contains) { return Reason.deletes }
+            }
+        }
+        return nil
+    }
 
     /// A command that makes or changes the files it is given: those have to be the project's.
     private func concern(change name: String, _ arguments: [Word]) -> String? {
@@ -964,25 +1281,34 @@ private struct Review {
             return inner.concern(steps: script.steps)
         }
         if name == "python", auto, let concern = concern(python: arguments, texts, of: command) { return concern.isEmpty ? nil : concern }
+        // A shell given its commands on its input, from the line itself: read as the line's own.
+        if auto, ["bash", "sh", "zsh"].contains(name), texts.allSatisfy({ $0 == "-s" || $0 == "-e" || $0 == "-x" || $0 == "-ex" }), !command.piped,
+           let input = command.input {
+            guard let code = text(input), let script = ShellScript(code) else { return Reason.unreadable }
+            var inner = self
+            return inner.concern(steps: script.steps)
+        }
         guard auto else {
             // A reason where there is one to give; else the question alone.
             if let inline = AutoReview.interpreters[name], texts.contains(where: { text in inline.contains(where: text.hasPrefix) }) { return Reason.runs }
             if AutoReview.installers.contains(name), let known = AutoReview.subcommands[name], !known.contains(texts.first ?? "") { return Reason.online }
             return Reason.runs
         }
-        if AutoReview.tools.contains(name) { return concern(targets: arguments) }
+        if AutoReview.tools.contains(name) { return concern(outputs: arguments) }
         if name == "make" || name == "rake" {
             for text in texts where text.contains("=") {
                 if text.wholeMatch(of: /[A-Za-z_]+=[\w.+-]*/) == nil { return Reason.unreadable }
             }
-            return concern(tasks: texts) ?? concern(targets: arguments)
+            return concern(tasks: texts) ?? concern(outputs: arguments)
         }
+        // What it is asked to do has to be said, where that decides whether it fetches or sends.
+        if AutoReview.subcommands[name] != nil, let first = arguments.first, text(first) == nil { return Reason.unreadable }
         let subcommand = texts.first ?? ""
         if let known = AutoReview.subcommands[name], known.contains(subcommand) {
             let rest = Array(arguments.dropFirst())
             // These run the command that follows.
             if ["uv run", "poetry run", "pipenv run", "pnpm exec", "bundle exec"].contains("\(name) \(subcommand)") {
-                if let script = rest.first.flatMap({ text($0) }), script.hasSuffix(".py") { return concern(targets: rest) }
+                if let script = rest.first.flatMap({ text($0) }), script.hasSuffix(".py") { return concern(outputs: rest) }
                 return rest.isEmpty ? Reason.unreadable : concern(words: rest, of: command)
             }
             if ["run", "run-script", "task"].contains(subcommand), let task = texts.dropFirst().first(where: { !$0.hasPrefix("-") }) {
@@ -990,14 +1316,32 @@ private struct Review {
                 // Code fetched to be run: example.com/tool@latest, npm:tool.
                 if ["go", "deno"].contains(name), task.contains("@") || task.contains(":") { return Reason.online }
             }
-            return concern(targets: rest)
+            return concern(outputs: rest)
         }
         // bun and swift are tools and interpreters: `bun tool.ts`, but not `bun add`.
         if let inline = AutoReview.interpreters[name], AutoReview.subcommands[name] == nil || subcommand.contains(".") {
             return concern(interpreter: name, inline: inline, arguments, texts, of: command)
         }
-        if AutoReview.subcommands[name] != nil { return AutoReview.installers.contains(name) ? Reason.online : Reason.unknown("\(name) \(subcommand)") }
-        return Reason.unknown(name)
+        if AutoReview.subcommands[name] != nil {
+            // Tools that install, and what else a tool fetches or sends by.
+            if AutoReview.installers.contains(name) || texts.contains(where: AutoReview.fetching.contains) { return Reason.online }
+        }
+        // A program it doesn't know runs, as a project's own would: what it is given was looked at
+        // for what is private, and where it says it writes has to be the project's.
+        return concern(outputs: arguments)
+    }
+
+    /// Why what a tool's options say it writes needs the user: -o FILE, --output=FILE.
+    private func concern(outputs arguments: [Word]) -> String? {
+        for (index, word) in arguments.enumerated() {
+            guard let text = text(word), text.hasPrefix("-") else { continue }
+            if AutoReview.outputs.contains(text), index + 1 < arguments.count {
+                if let concern = concern(target: arguments[index + 1]) { return concern }
+            } else if let equals = text.firstIndex(of: "="), AutoReview.outputs.contains(String(text[..<equals])) {
+                if let concern = concern(writing: String(text[text.index(after: equals)...])) { return concern }
+            }
+        }
+        return nil
     }
 
     /// The code a shell or an interpreter is given after -c, or its like, where that is all it is
@@ -1013,23 +1357,24 @@ private struct Review {
     /// that may run.
     private func concern(python arguments: [Word], _ texts: [String], of command: ShellScript.Command) -> String? {
         var code: String?
-        var given: ArraySlice<Word> = []
         if let found = inline(texts, option: "c") {
             code = found
-            given = arguments.dropFirst((texts.firstIndex(of: found) ?? 0) + 1)
         } else if texts.first == "-" || texts.isEmpty, !command.piped, let input = command.input {
             // From a here-document; one the shell fills in says nothing certain.
             guard let found = text(input) else { return Reason.unreadable }
             code = found
-            given = arguments.dropFirst()
         }
         guard let code else { return nil }
-        // Run with another's modules, it isn't the code it reads.
-        if command.sets.contains(where: { $0.sets?.hasPrefix("PYTHON") == true && !["PYTHONUNBUFFERED", "PYTHONDONTWRITEBYTECODE"].contains($0.sets ?? "") }) {
-            return Reason.unreadable
-        }
-        if let concern = PythonReview.concern(code, in: folders) { return concern }
-        return given.lazy.compactMap { self.text($0) == nil ? Reason.unreadable : nil }.first ?? ""
+        // Run with another's modules, it isn't only the code it reads.
+        let others = command.sets.contains { $0.sets?.hasPrefix("PYTHON") == true && !["PYTHONUNBUFFERED", "PYTHONDONTWRITEBYTECODE"].contains($0.sets ?? "") }
+        guard others || PythonReview.concern(code, in: folders) != nil else { return "" }
+        // Not code that only reads and prints. Auto runs it all the same, as it would from a file
+        // of the project's, unless it says it deletes, goes online, runs commands or reads keys;
+        // and what it writes has to be the project's, by the folder it runs in and the paths it names.
+        if let concern = PythonReview.sensitive(code) { return concern }
+        guard PythonReview.writes(code) else { return "" }
+        if let concern = concern(writing: ".") { return concern }
+        return PythonReview.paths(code).lazy.compactMap { self.concern(writing: $0) }.first ?? ""
     }
 
     /// The scripts of a project named for what leaves this Mac or installs on it.
@@ -1046,13 +1391,13 @@ private struct Review {
             if text.hasPrefix("-"), !text.hasPrefix("--"), inline.contains(where: { $0.count == 2 && text.contains($0.last!) }) { return Reason.unreadable }
         }
         if name == "python", let option = texts.firstIndex(where: { $0.wholeMatch(of: /-[A-Za-z]*m.*/) != nil }) {
-            guard texts[option] == "-m" else { return Reason.unreadable }
-            return concern(targets: Array(arguments[..<option])) ?? concern(module: Array(arguments[(option + 1)...]), Array(texts[(option + 1)...]), of: command)
+            guard texts[option] == "-m", texts.count == arguments.count else { return Reason.unreadable }
+            return concern(module: Array(arguments[(option + 1)...]), Array(texts[(option + 1)...]), of: command)
         }
         // The file it runs; an option's value that isn't one, as in -W ignore, leaves what runs unsaid.
         let script = texts.first { !$0.hasPrefix("-") }
         guard script?.contains(/[.\/]/) == true || name == "node" && texts.contains("--test") else { return Reason.unreadable }
-        return concern(targets: arguments)
+        return concern(outputs: arguments)
     }
 
     /// `python -m` with a module: a known one, or one of the project's own.
@@ -1061,16 +1406,11 @@ private struct Review {
         let rest = Array(arguments.dropFirst())
         if module == "pip" {
             let subcommand = texts.dropFirst().first ?? ""
-            return AutoReview.subcommands["pip"]?.contains(subcommand) == true ? concern(targets: Array(rest.dropFirst())) : Reason.online
+            return AutoReview.subcommands["pip"]?.contains(subcommand) == true ? nil : Reason.online
         }
-        let known = ["pytest", "unittest", "json.tool", "mypy", "black", "ruff", "flake8", "isort", "pylint", "py_compile",
-                     "compileall", "doctest", "timeit", "coverage", "venv"]
-        if !known.contains(module) {
-            guard let top = module.split(separator: ".").first.map(String.init), top.wholeMatch(of: /\w+/) != nil,
-                  [top, "\(top).py", "src/\(top)"].contains(where: { FileManager.default.fileExists(atPath: "\(rules.folder)/\($0)") })
-            else { return Reason.unknown("python -m \(module)") }
-        }
-        return concern(targets: rest)
+        // Modules that serve or fetch.
+        if ["http.server", "http", "webbrowser", "ensurepip", "smtpd", "ftplib", "telnetlib", "pydoc", "pipx", "twine"].contains(module) { return Reason.online }
+        return concern(outputs: rest)
     }
 }
 
@@ -1105,6 +1445,53 @@ enum PythonReview {
     /// What names a place that is private, as code writes it.
     private static let privateNames = [".ssh", ".aws/", ".gnupg", ".netrc", "keychains", "/.env", "'.env", "\".env", "id_rsa", "id_ed25519",
                                        ".git-credentials", "/cookies", ".zsh_history", ".bash_history", "master.passwd", "/etc/passwd"]
+
+    /// Why Auto asks about `code` that does more than read and print: it says it deletes, goes
+    /// online, runs commands the line doesn't show, or reads keys. Nil where it says none of that,
+    /// and runs as a script of the project's would.
+    static func sensitive(_ code: String) -> String? {
+        let lowered = code.lowercased()
+        if privateNames.contains(where: lowered.contains) { return AutoReview.Reason.secrets }
+        if code.contains(/\bos\.(remove|unlink|rmdir|removedirs)\b|\brmtree\b|\.unlink\(|\bsend2trash\b|from\s+os\s+import[^\n]*\b(remove|unlink|rmdir|removedirs)\b/.wordBoundaryKind(.simple)) {
+            return AutoReview.Reason.deletes
+        }
+        if code.contains(/\b(socket|urlopen|urlretrieve|requests|httpx|aiohttp|ftplib|smtplib|telnetlib|paramiko|websockets?|webbrowser|xmlrpc|poplib|imaplib|socketserver|boto3|pycurl)\b|urllib\.request|http\.(client|server)|from\s+(urllib|http)\s+import/.wordBoundaryKind(.simple)) {
+            return AutoReview.Reason.online
+        }
+        if code.contains(/\b(subprocess|Popen|pty|ctypes|eval|exec|importlib|runpy|__import__|posix_spawn\w*)\b|\bos\.(system|popen|exec\w*|spawn\w*|startfile|fork)\b|\.system\(\s*[^)\s]|\.popen\(|from\s+os\s+import[^\n]*\b(system|popen|exec\w*|spawn\w*)\b/.wordBoundaryKind(.simple)) {
+            return AutoReview.Reason.unreadable
+        }
+        if code.contains(/\b(keyring|getpass)\b/.wordBoundaryKind(.simple)) { return AutoReview.Reason.keys }
+        // The shell's variables by name are plain facts, but for those named as keys; all of them at once are not.
+        var rest = code
+        for found in code.matches(of: /(environ\.get\(|environ\[|getenv\()\s*["']([A-Za-z_][A-Za-z0-9_]*)["']/) where !AutoReview.keyed(String(found.2)) {
+            rest = rest.replacingOccurrences(of: String(found.0), with: "")
+        }
+        if rest.contains(/\b(environ|getenv)\b/.wordBoundaryKind(.simple)) { return AutoReview.Reason.keys }
+        return nil
+    }
+
+    /// Whether `code` says it makes or changes files: an `open` that isn't for reading, or one of
+    /// the calls that write, copy, move and make.
+    static func writes(_ code: String) -> Bool {
+        let characters = Array(code)
+        for name in names(in: characters) where name.text == "open" && name.after == "(" {
+            guard let arguments = arguments(of: characters, after: name.end) else { return true }
+            var mode = arguments.dropFirst().first { !$0.contains("=") }
+            if let keyed = arguments.first(where: { $0.hasPrefix("mode") }) { mode = String(keyed.drop { $0 != "=" }.dropFirst()) }
+            let reading = ["'r'", "\"r\"", "'rb'", "\"rb\"", "'rt'", "\"rt\"", "'br'", "\"br\""]
+            if let mode, !reading.contains(mode.trimmingCharacters(in: .whitespaces)) { return true }
+        }
+        return code.contains(/\b(write_text|write_bytes|copyfile|copytree|copy2|makedirs|savefig|to_csv|tofile)\b|\bshutil\.|\bos\.(rename|renames|replace|mkdir|symlink|link|chmod|truncate)\b|\.(rename|mkdir|touch|symlink_to|chmod)\(/.wordBoundaryKind(.simple))
+    }
+
+    /// The paths `code` names from the disk's top, the user's home or the folder above, as text in
+    /// quotes: where it may write, beside the folder it runs in. Not what macOS keeps for itself, which it only reads.
+    static func paths(_ code: String) -> [String] {
+        code.matches(of: /["']((~|\/|\.\.\/)[^"'\n]*)["']/).map { String($0.1) }.filter { path in
+            path != "/" && !["/usr/", "/System/", "/bin/", "/sbin/", "/dev/", "/Library/"].contains(where: path.hasPrefix)
+        }
+    }
 
     /// A name in the code, with what stands before and after it, spaces aside.
     private struct Name {

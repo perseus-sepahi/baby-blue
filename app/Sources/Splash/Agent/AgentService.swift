@@ -46,6 +46,9 @@ final class AgentService {
     private(set) var client: AgentClient?
     private var starting: Task<AgentClient, Error>?
     @ObservationIgnored private var sessions: [UUID: String]
+    /// The folders outside its project's that the user let each conversation's agent change files
+    /// in, in Accept Edits and Auto: kept in `folders.json`, until the conversation is deleted.
+    @ObservationIgnored private var trusted: [UUID: [String]]
     /// The agent each session runs as, the effort it asks for, and the rules set on it, as far as
     /// this launch knows.
     @ObservationIgnored private var agents: [String: String] = [:]
@@ -97,6 +100,8 @@ final class AgentService {
         let kept = (try? Data(contentsOf: folder.appending(path: "Agent/sessions.json")))
             .flatMap { try? JSONDecoder().decode([UUID: String].self, from: $0) }
         sessions = kept ?? [:]
+        trusted = (try? Data(contentsOf: folder.appending(path: "Agent/folders.json")))
+            .flatMap { try? JSONDecoder().decode([UUID: [String]].self, from: $0) } ?? [:]
     }
 
     /// Whether the app has OpenCode to run.
@@ -368,10 +373,14 @@ final class AgentService {
                             if let level = (current?() ?? mode).review {
                                 let review = reviews[level] ?? AutoReview(folder: directory, level: level)
                                 reviews[level] = review
-                                switch review.verdict(on: request, tool: call?.name, input: call?.input, allowed: request.tool.flatMap { outside[$0] } ?? []) {
+                                let allowed = (self.trusted[conversation] ?? []) + (request.tool.flatMap { outside[$0] } ?? [])
+                                let judged = review.judge(request, tool: call?.name, input: call?.input, allowed: allowed)
+                                switch judged.verdict {
                                 case .allow:
                                     if (try? await client.reply(to: request, .once)) != nil { continue }
-                                case .ask(let why): request.why = why
+                                case .ask(let why):
+                                    request.why = why
+                                    request.folders = judged.folders
                                 }
                             }
                             if request.action == "external_directory", let call, let tool = request.tool {
@@ -551,7 +560,24 @@ final class AgentService {
     func answer(_ request: PermissionRequest, _ decision: AgentClient.Decision, saying text: String? = nil, message: UUID? = nil) {
         guard let client else { return }
         if let message, let tool = request.tool { steering[request.session]?.declined[tool] = message }
+        var decision = decision
+        // Always, of a change in a folder outside the project's: that folder is the chat's to change
+        // from here on, by the app's own review. To OpenCode it is a yes to this one, since its
+        // "always" would be to the command by its name, wherever it works.
+        if decision == .always, !request.folders.isEmpty, let conversation = sessions.first(where: { $0.value == request.session })?.key {
+            trusted[conversation, default: []] += request.folders.filter { !(trusted[conversation] ?? []).contains($0) }
+            saveTrusted()
+            decision = .once
+        }
         Task { try? await client.reply(to: request, decision, message: text) }
+    }
+
+    /// The folders outside its project's that the user let `conversation`'s agent change files in.
+    func trustedFolders(of conversation: UUID) -> [String] { trusted[conversation] ?? [] }
+
+    private func saveTrusted() {
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try? JSONEncoder().encode(trusted).write(to: root.appending(path: "folders.json"), options: .atomic)
     }
 
     /// The session of `conversation`, if it has one.
@@ -592,6 +618,10 @@ final class AgentService {
 
     /// Forgets the sessions of conversations deleted.
     func forget(_ conversations: Set<UUID>) {
+        if !conversations.isDisjoint(with: trusted.keys) {
+            for id in conversations { trusted[id] = nil }
+            saveTrusted()
+        }
         guard !conversations.isDisjoint(with: sessions.keys) else { return }
         for id in conversations { sessions[id] = nil }
         saveSessions()

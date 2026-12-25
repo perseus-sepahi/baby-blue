@@ -496,6 +496,38 @@ struct VoiceServiceTests {
         #expect(changes == [id, id, nil])
     }
 
+    // Reading every reply is off until Settings turns it on, whatever an earlier version kept; and it stays as set.
+    @Test func repliesAreReadOnlyWhenTheSettingIsOn() async throws {
+        let root = VoiceModelsTests.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manifest = try VoiceModelsTests.manifest(["kokoro/g2p_vocab.json": Data("{}".utf8)], source: root.appending(path: "source"))
+        let models = VoiceModels(folder: root.appending(path: "Voice"), manifest: manifest)
+        try await models.download(.englishSpeak)
+        let suite = "babyblue-voice-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: "voice.readAloud")
+        let synthesizer = FakeSynthesizer()
+        func made() -> VoiceService {
+            VoiceService(folder: models.folder, defaults: defaults, models: models, synthesizer: { _ in synthesizer }, output: { FakeOutput() })
+        }
+        let voice = made()
+        #expect(!voice.readAloud)
+        let id = UUID()
+        voice.replyStarted(id)
+        voice.replyText(id, "Not read. ")
+        voice.replyEnded(id, stopped: false)
+        await settle()
+        #expect(voice.speaking == nil && synthesizer.spoken.isEmpty)
+        // The speaker button reads it all the same.
+        voice.toggle(id, text: "Read when asked.")
+        await settle()
+        #expect(synthesizer.spoken == ["Read when asked."])
+        voice.stop()
+        voice.readAloud = true
+        #expect(made().readAloud)
+    }
+
     @Test func aStoppedReplyStopsBeingRead() async throws {
         let (voice, _, _, root) = try await service(ready: true)
         defer { try? FileManager.default.removeItem(at: root) }

@@ -11,12 +11,12 @@ struct VoiceSettings: View {
         let ready = voice.models.state(.englishSpeak) == .ready
         Form {
             Section {
-                Toggle("Read replies aloud as they're written", isOn: $voice.readAloud)
+                Toggle("Read every reply aloud, as it's written", isOn: $voice.readAloud)
                     .disabled(!voice.anyVoiceReady)
             } header: {
                 Text("Read Aloud")
             } footer: {
-                Text(voice.anyVoiceReady ? "Or use the speaker button under any reply. Esc stops reading."
+                Text(voice.anyVoiceReady ? "Off, a reply is read when you click the speaker button under it. Esc stops reading."
                                          : "Download the voice files below first.")
                     .foregroundStyle(.secondary)
             }

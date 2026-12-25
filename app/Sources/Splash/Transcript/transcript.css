@@ -143,6 +143,7 @@ main {
 .permission-title { margin: 0 0 4px; font-weight: 600; }
 .permission-detail { margin: 0 0 8px; color: var(--secondary); word-break: break-all; font-size: 12px; }
 .permission-patch { padding: 6px 0 10px; }
+.permission-note { margin: 0 0 8px; color: var(--secondary); font-size: 12px; }
 .permission-buttons { display: flex; gap: 8px; }
 
 .permission-buttons button {

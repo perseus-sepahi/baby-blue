@@ -21,6 +21,8 @@ struct ShellScript: Equatable {
             case number([String])
             /// A value the line doesn't say: $?, $1, $@.
             case given
+            /// $!: the number of the program the line last started with &.
+            case process
         }
 
         var parts: [Part] = []
@@ -70,6 +72,13 @@ struct ShellScript: Equatable {
 
         /// Whether the next text starts a part of its own, as after NAME=.
         fileprivate var sealed = false
+
+        /// A word the line doesn't say, as one that `xargs` or `find` gives the command it runs.
+        static var unsaid: Word {
+            var word = Word()
+            word.parts = [.given]
+            return word
+        }
     }
 
     /// The text of a here-document, which comes on the lines after its command.
@@ -131,6 +140,8 @@ struct ShellScript: Equatable {
         case branches([[Step]], redirections: [Redirection])
         /// [[ … ]]
         case test([Word])
+        /// NAME() { … }: a function of the line's own, by its name, which its later commands may run.
+        case function(String, [Step])
     }
 
     let steps: [Step]
@@ -165,6 +176,7 @@ struct ShellScript: Equatable {
                 case .each(_, let values, let steps, let redirections): words(values) + all(steps) + redirected(redirections)
                 case .branches(let parts, let redirections): parts.flatMap(all) + redirected(redirections)
                 case .test(let tested): words(tested)
+                case .function(_, let steps): all(steps)
                 }
             }
         }
@@ -344,6 +356,24 @@ private struct Reader {
         return Self.reserved.contains(text) ? text : nil
     }
 
+    /// The name of the function defined next, NAME(), taken with its parentheses; nil where none is.
+    private mutating func functionName() -> String? {
+        var cursor = index
+        var name = ""
+        while cursor < characters.count, characters[cursor].isASCII, characters[cursor].isLetter || characters[cursor].isNumber || "_-".contains(characters[cursor]) {
+            name.append(characters[cursor])
+            cursor += 1
+        }
+        guard let first = name.first, first.isLetter || first == "_" else { return nil }
+        while cursor < characters.count, characters[cursor] == " " { cursor += 1 }
+        guard cursor < characters.count, characters[cursor] == "(" else { return nil }
+        cursor += 1
+        while cursor < characters.count, characters[cursor] == " " { cursor += 1 }
+        guard cursor < characters.count, characters[cursor] == ")" else { return nil }
+        index = cursor + 1
+        return name
+    }
+
     private mutating func take(_ word: String) throws {
         try skip(lines: true)
         guard try reservedWord() == word else { throw Unreadable() }
@@ -363,6 +393,13 @@ private struct Reader {
         }
         switch try reservedWord() {
         case nil:
+            if let name = functionName() {
+                // NAME() and then its body, a group.
+                try skip(lines: true)
+                guard current == "{" || current == "(", let body = try command(piped: false).first, case .group(let steps, _, let redirections) = body,
+                      redirections.isEmpty else { throw Unreadable() }
+                return [.function(name, steps)]
+            }
             return [.command(try simple(piped: piped))]
         case "{"?:
             index += 1
@@ -702,6 +739,16 @@ private struct Reader {
             var open = 0
             var text = ""
             while let character = current {
+                // A command whose output is one of its numbers: read as any other, and a number here.
+                if character == "$", peek() == "(", peek(2) != "(" {
+                    index += 2
+                    let steps = try list(until: [])
+                    guard current == ")" else { throw Unreadable() }
+                    index += 1
+                    word.parts.append(.output(ShellScript(steps: steps)))
+                    text.append("0")
+                    continue
+                }
                 if character == "(" { open += 1 }
                 if character == ")" {
                     if open == 0 { break }
@@ -710,7 +757,7 @@ private struct Reader {
                 text.append(character)
                 index += 1
             }
-            // A "$" only before a name: "$(" would be a command.
+            // A "$" only before a name, but for the commands taken above.
             guard starts("))"), text.wholeMatch(of: /(?:[A-Za-z0-9_ \t+\-*\/%()<>=!&|^~?:,]|\$[A-Za-z_])*/) != nil else { throw Unreadable() }
             index += 2
             word.parts.append(.number(text.matches(of: /[A-Za-z_][A-Za-z0-9_]*/).map { String($0.output) }))
@@ -733,7 +780,7 @@ private struct Reader {
             if name.wholeMatch(of: /[A-Za-z_][A-Za-z0-9_]*/) != nil {
                 word.parts.append(.variable(name))
             } else if name.wholeMatch(of: /[0-9]+|[?#$!@*-]/) != nil {
-                word.parts.append(.given)
+                word.parts.append(name == "!" ? .process : .given)
             } else {
                 throw Unreadable()
             }
@@ -749,7 +796,7 @@ private struct Reader {
             word.parts.append(.variable(name))
         } else if next.isASCII, next.isNumber || "?#$!@*-".contains(next) {
             index += 2
-            word.parts.append(.given)
+            word.parts.append(next == "!" ? .process : .given)
         } else if !quoted, next == "'" || next == "\"" {
             // $'…' and $"…" are strings with rules of their own.
             throw Unreadable()

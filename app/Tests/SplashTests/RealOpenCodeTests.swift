@@ -24,11 +24,17 @@ struct RealOpenCodeTests {
         private let model: Process
         private let log: URL
 
-        init(_ script: [[String: Any]], mode: ChatMode) throws {
+        convenience init(_ script: [[String: Any]], mode: ChatMode) throws {
+            try self.init(mode: mode) { _ in script }
+        }
+
+        /// With a script that names the project's folder, which is made here.
+        init(mode: ChatMode, script: (URL) -> [[String: Any]]) throws {
             folder = FileManager.default.temporaryDirectory.appending(path: "real-\(UUID().uuidString)")
             project = folder.appending(path: "project", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
             try Data("# Notes\n".utf8).write(to: project.appending(path: "notes.md"))
+            let script = script(project)
             let played = folder.appending(path: "script.json")
             try JSONSerialization.data(withJSONObject: script).write(to: played)
             log = folder.appending(path: "model.jsonl")
@@ -118,11 +124,70 @@ struct RealOpenCodeTests {
         #expect(answer.tools?[3].output.contains("words") == true)
     }
 
+    // Auto runs a program it doesn't know, by a path with a space in it, with what it is set and given; a line's own
+    // function and the program it started and stops; code that changes the folder's files; and deletes what the
+    // project can spare. A change in a folder outside asks once, and "always" is to that folder.
+    @Test(.enabled(if: binary != nil), .timeLimit(.minutes(3))) func autoRunsAProjectsWorkAndAsksOnceOfAFolderOutside() async throws {
+        // Outside the project's folder, and not where files that don't last are kept.
+        let outside = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: ".build/real outside \(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: outside) }
+        let log = NSTemporaryDirectory() + "real-tool-\(UUID().uuidString).log"
+        defer { try? FileManager.default.removeItem(atPath: log) }
+        func lines(_ project: URL) -> [String] {
+            let tool = project.appending(path: "my tools/tool.sh").path
+            return [
+            "chmod +x \"my tools/tool.sh\" && \"\(tool)\" ./x 2>&1 | tail -3",
+            "A_SETTING=1 B_SETTING=\"x y\" DYLD_PRINT_NOTHING=0 \"\(tool)\" slow > \"\(log)\" 2>&1 & pid=$!; sleep 1; "
+                + "if kill -0 $pid 2>/dev/null; then echo ALIVE; kill $pid; wait $pid 2>/dev/null; else wait $pid; echo \"exit=$?\"; fi",
+            "run() { name=\"$1\"; shift; echo \"--- $name $*\"; }; run a b; echo \"n: $(( $(ls | wc -l) + 1 ))\"",
+            "python3 - <<'EOF'\np = \"notes.md\"\ns = open(p).read()\nopen(p, \"w\").write(s + \"more\\n\")\nprint(\"fixed\")\nEOF",
+            "L=notes.md; N=$(grep -n Notes $L | head -1 | cut -d: -f1); sed -n \"$((N)),${N}p\" $L; ps -ax -o pid,comm | awk '$1==1 || $1==2' | head -2",
+            "export A_SETTING=1 B_SETTING=\"x y\" && V=\"\(tool)\" && \"$V\" two | head -1",
+            "mkdir -p build && touch build/x.o gone.txt && rm -f build/x.o gone.txt && rm -rf build && ls",
+            "cp notes.md \"\(outside.path)/\"",
+            "cp notes.md \"\(outside.path)/again.md\" && echo copied",
+            ]
+        }
+        let wrote: [String: Any] = ["tool": "write", "args": ["path": "my tools/tool.sh",
+                                                               "content": "#!/bin/sh\necho tool \"$@\"\nif [ \"$1\" = slow ]; then sleep 20; fi\n"]]
+        let real = try Bench(mode: .auto) { project in [wrote] + lines(project).map { Self.shell($0) } + [["text": "Done."]] }
+        defer { real.end() }
+        let count = lines(real.project).count
+        var asked: [PermissionRequest] = []
+        real.chats.send("Do the work.", attachments: [], to: real.target)
+        while real.chats.streaming != nil {
+            if let request = real.chats.reply?.live.permission {
+                asked.append(request)
+                real.chats.answer(.always)
+                try await waitFor(real.chats.reply?.live.permission?.id != request.id, "the answer is taken")
+            }
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        let answer = try #require(real.chats.conversations.first?.messages.last)
+        print("REAL auto asked:", asked.map { "\($0.action) \($0.resources) why=\($0.why ?? "-") folders=\($0.folders)" })
+        print("REAL auto tools:", answer.tools?.map { "\($0.name) \($0.status) \($0.input.prefix(60)) -> \($0.output.prefix(120))" } ?? [])
+        let folder = try #require(realpath(outside.path, nil).map { String(cString: $0) })
+        #expect(asked.map(\.why) == [AutoReview.Reason.outside] && asked.first?.folders == [folder])
+        #expect(answer.error == nil && answer.tools?.map(\.status) == Array(repeating: .done, count: count + 1))
+        let outputs = answer.tools?.map(\.output) ?? []
+        #expect(outputs.count == count + 1 && outputs[1].contains("tool ./x") && outputs[2].contains("ALIVE") && outputs[3].contains("--- a b"))
+        #expect(outputs.count == count + 1 && outputs[4].contains("fixed") && outputs[6].contains("tool two") && outputs[9].contains("copied"))
+        #expect(FileManager.default.fileExists(atPath: outside.appending(path: "again.md").path))
+        #expect(!FileManager.default.fileExists(atPath: real.project.appending(path: "build").path))
+    }
+
     // What does more than look asks, once, with why; and what it runs has none of OpenCode's own environment.
     @Test(.enabled(if: binary != nil), .timeLimit(.minutes(2))) func whatDoesMoreAsksOnceAndRunsInTheUsersEnvironment() async throws {
+        // A folder outside the project's that is not where files that don't last are kept: Auto deletes nothing there unasked.
+        let elsewhere = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: ".build/real-elsewhere-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: elsewhere) }
         let bench = try Bench([
             Self.shell("env | cut -d= -f1 | sort | tr '\\n' ' '"),
-            Self.shell("touch made-there.txt; rm made-there.txt", in: NSTemporaryDirectory()),
+            Self.shell("touch made-there.txt; rm made-there.txt", in: elsewhere.path),
             Self.shell("swift --version | head -1 && touch a.txt && echo hi > b.txt"),
             ["tool": "write", "args": ["path": "c.txt", "content": "written\n"]],
             ["tool": "edit", "args": ["path": "notes.md", "oldString": "# Notes", "newString": "# Notes, edited"]],
@@ -169,7 +234,7 @@ struct RealOpenCodeTests {
         let bench = try Bench([
             Self.shell("sleep 2; echo one", say: "Step one."),
             Self.shell("echo two", say: "Step two."),
-            Self.shell("rm -rf build", say: "Step three."),
+            Self.shell("curl -s https://example.invalid/", say: "Step three."),
             ["text": "Finished."],
         ], mode: .auto)
         defer { bench.end() }
@@ -177,10 +242,10 @@ struct RealOpenCodeTests {
         try await waitFor(bench.chats.takesMessages && bench.chats.reply?.message.tools?.isEmpty == false, "the agent works", seconds: 30)
         bench.chats.send("Do it differently", attachments: [], to: bench.target)
         #expect(bench.chats.reply?.live.queued.count == 1)
-        // It asks before it deletes: a message then is the answer.
+        // It asks before it goes online: a message then is the answer.
         try await waitFor(bench.chats.reply?.live.permission != nil, "the agent asks", seconds: 30)
-        #expect(bench.chats.reply?.live.permission?.why == AutoReview.Reason.deletes)
-        bench.chats.send("No, keep the build", attachments: [], to: bench.target)
+        #expect(bench.chats.reply?.live.permission?.why == AutoReview.Reason.online)
+        bench.chats.send("No, stay offline", attachments: [], to: bench.target)
         try await waitFor(bench.chats.streaming == nil, "the reply ends", seconds: 30)
         let messages = try #require(bench.chats.conversations.first?.messages)
         print("REAL steer:", messages.map { "\($0.role) \($0.text.debugDescription) \($0.tools?.map { "\($0.status)" } ?? [])" })
@@ -189,12 +254,12 @@ struct RealOpenCodeTests {
         #expect(messages[1].text == "Step one." && messages[1].tools?.map(\.status) == [.done])
         #expect(messages[2].text == "Do it differently")
         #expect(messages[3].text == "Step two.\n\nStep three." && messages[3].tools?.map(\.status) == [.done, .failed])
-        #expect(messages[3].tools?.last?.output.contains("No, keep the build") == true)
-        #expect(messages[4].text == "No, keep the build" && messages[5].text == "Finished.")
+        #expect(messages[3].tools?.last?.output.contains("No, stay offline") == true)
+        #expect(messages[4].text == "No, stay offline" && messages[5].text == "Finished.")
         #expect(messages.allSatisfy { $0.error == nil && $0.stopped == nil })
         // The model saw the message after the first command's result, before its next call.
         #expect(bench.calls.count == 4 && bench.calls[1].suffix(2) == ["tool", "user"])
-        #expect(bench.lastSent.contains("No, keep the build"))
+        #expect(bench.lastSent.contains("No, stay offline"))
     }
 
     // The changes are those of the whole chat, not of its last turn alone.

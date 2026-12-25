@@ -95,10 +95,10 @@ struct CodeModeTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func autoAsksOnlyAboutWhatItDoesNotFindSafe() async throws {
-        let actions = [["edit", "a.txt"], ["shell", "rm -rf build"], ["shell", "swift test"], ["webfetch", "https://example.com"],
+        let actions = [["edit", "a.txt"], ["shell", "rm -rf /nowhere-baby-blue/build"], ["shell", "swift test"], ["webfetch", "https://example.com"],
                        ["external_directory", "/tmp/*"]]
         let (asked, replies) = try await Self.turn(actions, mode: .auto)
-        #expect(asked.map(\.resources) == [["rm -rf build"], ["https://example.com"], ["/tmp/*"]])
+        #expect(asked.map(\.resources) == [["rm -rf /nowhere-baby-blue/build"], ["https://example.com"], ["/tmp/*"]])
         #expect(asked.first?.why == AutoReview.Reason.deletes)
         #expect(TranscriptMessage.Permission(try #require(asked.first)).title == "Run a command? It deletes files.")
         #expect(Set(replies) == ["per_0", "per_1", "per_2", "per_3", "per_4"])
@@ -107,7 +107,7 @@ struct CodeModeTests {
         #expect(left.asked.count == 5)
         // Accept Edits answers the change, and asks plainly about a program.
         let edits = try await Self.turn(actions, mode: .edits)
-        #expect(edits.asked.map(\.resources) == [["rm -rf build"], ["swift test"], ["https://example.com"], ["/tmp/*"]])
+        #expect(edits.asked.map(\.resources) == [["rm -rf /nowhere-baby-blue/build"], ["swift test"], ["https://example.com"], ["/tmp/*"]])
         #expect(edits.asked.map(\.why) == [AutoReview.Reason.deletes, nil, nil, nil])
     }
 
@@ -214,10 +214,10 @@ struct CodeScreenTests {
         // Auto: the edit goes ahead, and deleting asks, saying why.
         state.chats.setMode(.auto)
         #expect(state.chats.mode.title == "Code · Auto")
-        state.draft.text = #"ACTIONS:[["edit", "a.txt"], ["shell", "rm -rf build"]]"#
+        state.draft.text = #"ACTIONS:[["edit", "a.txt"], ["shell", "rm -rf /nowhere-baby-blue/build"]]"#
         state.sendDraft()
         try await waitFor(state.chats.reply?.live.permission != nil, "Auto asks", seconds: 20)
-        #expect(state.chats.reply?.live.permission?.resources == ["rm -rf build"])
+        #expect(state.chats.reply?.live.permission?.resources == ["rm -rf /nowhere-baby-blue/build"])
         #expect(state.chats.reply?.live.permission?.why == AutoReview.Reason.deletes)
         await Snapshot.save("code-auto-asks", size: CGSize(width: 1300, height: 780), MainView().environment(state)) { _ in
             try? await Task.sleep(for: .seconds(1))

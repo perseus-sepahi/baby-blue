@@ -88,7 +88,7 @@ enum ChatMode: String, Codable, CaseIterable, Sendable, Identifiable {
         case .chat: "Answers and reads pages; changes nothing"
         case .ask: "Works in the project's folder; asks before each change or command"
         case .edits: "Changes files and runs commands that only look, without asking; asks before it runs anything else"
-        case .auto: "Works without asking; asks before it deletes, changes something outside the folder, goes online or runs what it doesn't know"
+        case .auto: "Works without asking; asks before it goes online, deletes or changes something outside the folder, or touches keys or the Mac's setup"
         case .plan: "Reads and plans; changes nothing and runs nothing"
         }
     }
