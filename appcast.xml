@@ -1,0 +1,35 @@
+<?xml version="1.0" standalone="yes"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>Baby Blue</title>
+        <item>
+            <title>0.11.2</title>
+            <pubDate>Thu, 24 Dec 2026 19:32:32 -0500</pubDate>
+            <link>https://github.com/perseus-sepahi/baby-blue</link>
+            <sparkle:version>1669</sparkle:version>
+            <sparkle:shortVersionString>0.11.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.4</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description sparkle:format="markdown"><![CDATA[Baby Blue 0.11.2 makes Auto ask far less, and reads replies aloud only when you ask.
+
+**Changed:**
+
+- **Auto asks far less.** It runs the programs, tools and scripts a task needs, whether or not Baby Blue knows them: a program by its path, with the variables a command sets for it, a line's own functions, and the process it started and then stops. Code given in a command runs too when it changes only the project's files.
+- **Auto deletes what a project can spare** without asking: files in the project's folder, build folders, and temporary files.
+- **A folder outside the project is asked about once.** The question has a new answer, *Always Allow Here*: for the rest of that chat, changes in that folder go ahead. Deleting there still asks.
+- **Replies are read aloud when you ask.** The speaker button under a reply reads it. Reading every reply as it is written is off until you turn it on in Settings › Voice. If you had it on, turn it on there again.
+
+**Still asks in Auto, and says why:** going online, deleting anything else, running as administrator, reading keys or private files, rewriting git history, changing how the Mac is set up, opening or controlling other apps, and stopping programs it did not start. Accept Edits is as it was.
+
+Auto checks what a command says it does. It does not confine the programs it runs, so use it on projects you trust.
+
+**Fixed:** a command with a shell function, with `$!`, or with a command inside `$(( … ))` is read instead of asked about; `sed` and `awk` filters with `||`, `>` comparisons or text that looked like a file command no longer ask; `git -C FOLDER` is read as git in that folder.
+
+**Install:** download `Baby-Blue.dmg`, open it and drag Baby Blue into Applications. Signed and notarized by Apple. If you have Baby Blue already, it updates itself (Baby Blue › Check for Updates…).
+
+**Needs:** an Apple silicon Mac Splash supports (M3 or newer) with 48 GB of memory or more, macOS 26.4 or later, and about 40 GB free for the default model.
+]]></description>
+            <enclosure url="https://github.com/perseus-sepahi/baby-blue/releases/download/v0.11.2/Baby-Blue.dmg" length="324567503" type="application/octet-stream" sparkle:edSignature="3hMFA7INmc/fvsUofUsTwKf+oXoKoPAEz8zBBV/ANrBmxVADFMdsxR9iPVbEkH/g1kCCLM7ZsbuWJyROwyprCw=="/>
+        </item>
+    </channel>
+</rss>
